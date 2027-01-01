@@ -1,17 +1,20 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miau_sdk/miau_sdk.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import 'app_update.dart';
 import 'preferences.dart';
 
 const _labels = ['Início', 'Viagens', 'Explorar', 'Diário', 'Ajustes'];
-final _icons = [
-  PhosphorIconsRegular.house,
-  PhosphorIconsRegular.airplane,
-  PhosphorIconsRegular.mapPin,
-  PhosphorIconsRegular.bookOpen,
-  PhosphorIconsRegular.gear,
+// Phosphor Regular 2.1.0 glyphs (MIT, see assets/fonts/PHOSPHOR-LICENSE.txt).
+// Use native IconData: Flutter 3.50 makes IconData final and the older
+// phosphor_flutter wrapper can no longer subclass it.
+const _icons = [
+  IconData(0xe2c2, fontFamily: 'PhosphorRegularViagens'),
+  IconData(0xe002, fontFamily: 'PhosphorRegularViagens'),
+  IconData(0xe316, fontFamily: 'PhosphorRegularViagens'),
+  IconData(0xe0e6, fontFamily: 'PhosphorRegularViagens'),
+  IconData(0xe270, fontFamily: 'PhosphorRegularViagens'),
 ];
 
 class ViagensApp extends StatefulWidget {
@@ -68,12 +71,14 @@ class _ViagensAppState extends State<ViagensApp> {
       themeMode: mode,
       home: !_preferences.welcomed
           ? _welcome()
-          : _Shell(
-              preferences: _preferences,
-              palette: palette,
-              saving: _saving,
-              error: _error,
-              onChange: _save,
+          : UpdateNotice(
+              child: _Shell(
+                preferences: _preferences,
+                palette: palette,
+                saving: _saving,
+                error: _error,
+                onChange: _save,
+              ),
             ),
     );
   }
@@ -172,8 +177,7 @@ class _Shell extends StatelessWidget {
                     children: [
                       _Empty(
                         title: 'Nenhuma viagem cadastrada',
-                        description:
-                            'O cadastro de viagens será disponibilizado no Batch 2.',
+                        description: 'O cadastro de viagens será disponibilizado no Batch 2.',
                       ),
                     ],
                   ),
@@ -182,8 +186,7 @@ class _Shell extends StatelessWidget {
                     children: [
                       _Empty(
                         title: 'Nenhum lugar salvo',
-                        description:
-                            'Mapas e favoritos serão disponibilizados no Batch 7.',
+                        description: 'Mapas e favoritos serão disponibilizados no Batch 7.',
                       ),
                     ],
                   ),
@@ -307,6 +310,8 @@ class _Settings extends StatelessWidget {
                 ? null
                 : () => onChange(preferences.copyWith(palette: value.name)),
           ),
+        const Divider(),
+        const UpdateSettings(),
         const Divider(),
         const Text('Modo visitante · Dados neste aparelho'),
         const Text('Desenvolvido por: Clara Cavalcante'),

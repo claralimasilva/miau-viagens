@@ -50,7 +50,9 @@ void main() {
 
     final night = find.text('Noturno');
     await tester.ensureVisible(night);
-    await tester.tap(night);
+    await tester.pumpAndSettle();
+    expect(night.hitTestable(), findsOneWidget);
+    await tester.tap(night.hitTestable());
     await tester.pumpAndSettle();
     expect(store.value.appearance, Appearance.night);
     expect(
@@ -60,7 +62,9 @@ void main() {
     expect(tester.takeException(), isNull);
     final day = find.text('Diurno');
     await tester.ensureVisible(day);
-    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(day.hitTestable(), findsOneWidget);
+    await tester.tap(day.hitTestable());
     await tester.pumpAndSettle();
     expect(store.value.appearance, Appearance.day);
     expect(
@@ -70,7 +74,9 @@ void main() {
 
     final automatic = find.text('Automático');
     await tester.ensureVisible(automatic);
-    await tester.tap(automatic);
+    await tester.pumpAndSettle();
+    expect(automatic.hitTestable(), findsOneWidget);
+    await tester.tap(automatic.hitTestable());
     await tester.pumpAndSettle();
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     await tester.pumpAndSettle();

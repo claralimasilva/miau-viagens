@@ -57,6 +57,9 @@ s = s.replace('    buildTypes {', '''    signingConfigs {
     buildTypes {''')
 s = s.replace('signingConfig = signingConfigs.getByName("debug")',
               'signingConfig = signingConfigs.getByName("permanent")')
+s = s.replace('            // Signing with the debug keys for now, so `flutter run --release` works.\n', '')
+s = s.replace('            // TODO: Add your own signing config for the release build.\n', '')
 p.write_text(s)
 PY
+python3 tool/prepare_updater.py
 echo 'Scaffold gerado; release exige assinatura permanente.'

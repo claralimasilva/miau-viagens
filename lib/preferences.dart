@@ -36,7 +36,7 @@ abstract interface class PreferenceStore {
 /// The only schema in Batch 1 is local application preferences.
 /// Future domain tables will use explicit, non-destructive migrations.
 class LocalDatabase extends GeneratedDatabase implements PreferenceStore {
-  LocalDatabase(QueryExecutor executor) : super(executor);
+  LocalDatabase(super.executor);
 
   @override
   int get schemaVersion => 1;
@@ -93,12 +93,7 @@ class LocalDatabase extends GeneratedDatabase implements PreferenceStore {
         palette = excluded.palette,
         tab = excluded.tab
       ''',
-      [
-        value.welcomed ? 1 : 0,
-        value.appearance.name,
-        value.palette,
-        value.tab,
-      ],
+      [value.welcomed ? 1 : 0, value.appearance.name, value.palette, value.tab],
     );
   }
 }

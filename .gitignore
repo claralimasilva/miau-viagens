@@ -9,3 +9,8 @@ android/local.properties
 android/key.properties
 *.jks
 *.keystore
+
+# Android is generated in CI from the pinned Flutter template and overlays.
+/android/
+*.p12
+__pycache__/
