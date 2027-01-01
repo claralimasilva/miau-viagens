@@ -10,6 +10,8 @@ import 'finance.dart';
 import 'finance_page.dart';
 import 'itinerary.dart';
 import 'itinerary_page.dart';
+import 'packing.dart';
+import 'packing_page.dart';
 import 'preferences.dart';
 import 'reservations.dart';
 import 'reservations_page.dart';
@@ -290,6 +292,21 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openPacking(Trip trip) async {
+    final Object store = widget.trips;
+    if (store is! PackingStore || _editorOpen || trip.id == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => PackingPage(trip: trip, store: store),
+        ),
+      );
+    } finally {
+      _editorOpen = false;
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -358,6 +375,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                             onReservations: widget.trips is ReservationStore
                                 ? () => _openReservations(next)
                                 : null,
+                            onPacking: widget.trips is PackingStore
+                                ? () => _openPacking(next)
+                                : null,
                             highlight: true,
                           )
                         else ...[
@@ -399,6 +419,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                           : null,
                       onReservations: widget.trips is ReservationStore
                           ? _openReservations
+                          : null,
+                      onPacking: widget.trips is PackingStore
+                          ? _openPacking
                           : null,
                     ),
                   const _Page(
