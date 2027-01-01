@@ -1,0 +1,11 @@
+name: Qualidade Flutter
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  flutter:
+    uses: claralimasilva/miau-sdk/.github/workflows/flutter-quality.yml@712668e8bbfe3070709da05e80efa31995450626
+    with:
+      flutter_version: '3.50.3'
+      enforce_lockfile: false

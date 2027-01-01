@@ -1,0 +1,106 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:miau_viagens/app.dart';
+import 'package:miau_viagens/preferences.dart';
+
+class FakeStore implements PreferenceStore {
+  Preferences value = const Preferences();
+  bool fail = false;
+
+  @override
+  Future<Preferences> load() async => value;
+
+  @override
+  Future<void> save(Preferences next) async {
+    if (fail) throw StateError('Falha de gravação sintética');
+    value = next;
+  }
+}
+
+void main() {
+  testWidgets('welcome, footer, temas e retomada a 320 dp / fonte 2x', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final store = FakeStore();
+    await tester.pumpWidget(ViagensApp(store: store, initial: store.value));
+    await tester.pumpAndSettle();
+    final start = find.text('Começar como visitante');
+    await tester.ensureVisible(start);
+    expect(MediaQuery.textScalerOf(tester.element(start)).scale(12), 24);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(store.value.welcomed, isTrue);
+    expect(find.text('Próxima aventura'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    for (final tab in [1, 2, 3, 4, 0, 4]) {
+      await tester.tap(find.byKey(ValueKey('tab-$tab')));
+      await tester.pumpAndSettle();
+      expect(store.value.tab, tab);
+      expect(tester.takeException(), isNull);
+    }
+
+    final night = find.text('Noturno');
+    await tester.ensureVisible(night);
+    await tester.tap(night);
+    await tester.pumpAndSettle();
+    expect(store.value.appearance, Appearance.night);
+    expect(
+      Theme.of(tester.element(find.byKey(const ValueKey('tab-4')))).brightness,
+      Brightness.dark,
+    );
+    expect(tester.takeException(), isNull);
+    final day = find.text('Diurno');
+    await tester.ensureVisible(day);
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(store.value.appearance, Appearance.day);
+    expect(
+      Theme.of(tester.element(find.byKey(const ValueKey('tab-4')))).brightness,
+      Brightness.light,
+    );
+
+    final automatic = find.text('Automático');
+    await tester.ensureVisible(automatic);
+    await tester.tap(automatic);
+    await tester.pumpAndSettle();
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byKey(const ValueKey('tab-4')))).brightness,
+      Brightness.dark,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(ViagensApp(store: store, initial: store.value));
+    await tester.pumpAndSettle();
+    expect(find.text('Aparência'), findsOneWidget);
+    expect(store.value.tab, 4);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('falha de persistência não avança o welcome', (tester) async {
+    final store = FakeStore()..fail = true;
+    await tester.pumpWidget(ViagensApp(store: store, initial: store.value));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Começar como visitante'));
+    await tester.pumpAndSettle();
+    expect(store.value.welcomed, isFalse);
+    expect(
+      find.textContaining('A escolha anterior foi mantida'),
+      findsOneWidget,
+    );
+    store.fail = false;
+    await tester.tap(find.text('Começar como visitante'));
+    await tester.pumpAndSettle();
+    expect(store.value.welcomed, isTrue);
+  });
+}
