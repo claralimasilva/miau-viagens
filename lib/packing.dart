@@ -71,15 +71,19 @@ List<String> packingTravelers(Trip trip) => [
 
 String packingId() {
   final random = Random.secure();
-  return List.generate(16, (_) => random.nextInt(256))
-      .map((value) => value.toRadixString(16).padLeft(2, '0'))
-      .join();
+  return List.generate(
+    16,
+    (_) => random.nextInt(256),
+  ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
 }
 
 bool validPackingId(String value) => RegExp(r'^[a-f0-9]{32}$').hasMatch(value);
 
 String itemNameKey(String value) =>
-    normalizedSearch(value).split(RegExp(r'\s+')).where((s) => s.isNotEmpty).join(' ');
+    normalizedSearch(value)
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .join(' ');
 
 class PackingItem {
   const PackingItem({
@@ -168,14 +172,24 @@ class PackingTemplate {
   final List<PackingItem> items;
 
   String? validate() {
-    if (!validPackingId(id) || name.trim().isEmpty || name.length > 80 ||
-        items.isEmpty || items.length > 500) {
+    if (!validPackingId(id) ||
+        name.trim().isEmpty ||
+        name.length > 80 ||
+        items.isEmpty ||
+        items.length > 500) {
       return 'Informe um nome e de 1 a 500 itens para o modelo.';
     }
-    if (items.any((item) => item.validate() != null || item.traveler != packingSelf || item.packed != 0)) {
+    if (items.any(
+      (item) =>
+          item.validate() != null ||
+          item.traveler != packingSelf ||
+          item.packed != 0,
+    )) {
       return 'O modelo contém itens inválidos.';
     }
-    if (items.map((item) => itemNameKey(item.name)).toSet().length != items.length || items.map((item) => item.id).toSet().length != items.length) {
+    if (items.map((item) => itemNameKey(item.name)).toSet().length !=
+            items.length ||
+        items.map((item) => item.id).toSet().length != items.length) {
       return 'O modelo contém nomes repetidos.';
     }
     return null;
@@ -195,10 +209,12 @@ class BagAllowance {
   final int? limitGrams;
   final int emptyGrams;
 
-  bool get valid => validTraveler(traveler) &&
+  bool get valid =>
+      validTraveler(traveler) &&
       bag != BagKind.undecided &&
       (limitGrams == null || (limitGrams! > 0 && limitGrams! <= 200000)) &&
-      emptyGrams >= 0 && emptyGrams <= 100000;
+      emptyGrams >= 0 &&
+      emptyGrams <= 100000;
 }
 
 class PackingProgress {
@@ -234,8 +250,8 @@ class BagWeight {
   int packed = 0;
   int unknown = 0;
   int unknownPacked = 0;
-  bool get exceeds => allowance?.limitGrams != null &&
-      planned > allowance!.limitGrams!;
+  bool get exceeds =>
+      allowance?.limitGrams != null && planned > allowance!.limitGrams!;
   bool get complete => unknown == 0;
 }
 
@@ -257,27 +273,52 @@ List<PackingItem> packingSuggestions(
   int? daysOverride,
 }) {
   final days = (daysOverride ?? tripDays(trip) ?? 1).clamp(1, 7).toInt();
-  PackingItem item(String name, PackingCategory category, {int quantity = 1,
-    BagKind bag = BagKind.undecided, String notes = ''}) => PackingItem(
-      id: packingId(), name: name, traveler: traveler, category: category,
-      quantity: quantity, bag: bag, notes: notes,
-    );
+  PackingItem item(
+    String name,
+    PackingCategory category, {
+    int quantity = 1,
+    BagKind bag = BagKind.undecided,
+    String notes = '',
+  }) => PackingItem(
+    id: packingId(),
+    name: name,
+    traveler: traveler,
+    category: category,
+    quantity: quantity,
+    bag: bag,
+    notes: notes,
+  );
   return [
     item('Roupas íntimas', PackingCategory.clothing, quantity: days),
     item('Camisetas ou blusas', PackingCategory.clothing, quantity: days),
-    item('Calças ou shorts', PackingCategory.clothing, quantity: (days + 1) ~/ 2),
+    item(
+      'Calças ou shorts',
+      PackingCategory.clothing,
+      quantity: (days + 1) ~/ 2,
+    ),
     item('Meias', PackingCategory.clothing, quantity: days),
     item('Pijama', PackingCategory.clothing),
     item('Calçado confortável', PackingCategory.clothing),
     item('Escova de dentes', PackingCategory.hygiene),
     item('Itens de higiene pessoal', PackingCategory.hygiene),
     item('Carregador de celular', PackingCategory.electronics),
-    item('Documento de identificação', PackingCategory.documents, bag: BagKind.personal),
+    item(
+      'Documento de identificação',
+      PackingCategory.documents,
+      bag: BagKind.personal,
+    ),
     if (trip.kind == TripKind.international)
-      item('Passaporte, se exigido', PackingCategory.documents, bag: BagKind.personal,
-        notes: 'Confirme os documentos exigidos para seu destino. Não registre números aqui.'),
-    item('Medicamentos de uso habitual, se necessário', PackingCategory.health,
-      notes: 'Confira suas orientações profissionais e regras de transporte. Não registre doses ou condições de saúde.'),
+      item(
+        'Passaporte, se exigido',
+        PackingCategory.documents,
+        bag: BagKind.personal,
+        notes: 'Confirme os documentos exigidos para seu destino. Não registre números aqui.',
+      ),
+    item(
+      'Medicamentos de uso habitual, se necessário',
+      PackingCategory.health,
+      notes: 'Confira suas orientações profissionais e regras de transporte. Não registre doses ou condições de saúde.',
+    ),
     if (style == TripStyle.beach || climate == PackingClimate.hot) ...[
       item('Protetor solar', PackingCategory.hygiene),
       item('Chapéu ou boné', PackingCategory.accessories),
@@ -312,12 +353,19 @@ List<PackingItem> newPackingItems(
 
 abstract interface class PackingStore {
   Future<List<PackingItem>> listPacking(int tripId);
-  Future<void> savePacking(int tripId, PackingItem item, {required bool editing});
+  Future<void> savePacking(
+    int tripId,
+    PackingItem item, {
+    required bool editing,
+  });
   Future<int> importPacking(int tripId, List<PackingItem> items);
   Future<void> deletePacking(int tripId, String id);
   Future<List<BagAllowance>> listAllowances(int tripId);
   Future<void> saveAllowance(int tripId, BagAllowance allowance);
   Future<List<PackingTemplate>> listPackingTemplates();
-  Future<void> savePackingTemplate(PackingTemplate template, {required bool editing});
+  Future<void> savePackingTemplate(
+    PackingTemplate template, {
+    required bool editing,
+  });
   Future<void> deletePackingTemplate(String id);
 }

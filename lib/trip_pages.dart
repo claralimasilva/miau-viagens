@@ -120,10 +120,14 @@ class TripSummary extends StatelessWidget {
             if (highlight) ...[
               const SizedBox(height: 8),
               if (packingProgress != null && packingProgress!.total > 0) ...[
-                Text('Bagagem: ${packingProgress!.packed} de ${packingProgress!.total} unidades guardadas'),
+                Text(
+                  'Bagagem: ${packingProgress!.packed} de ${packingProgress!.total} unidades guardadas',
+                ),
                 LinearProgressIndicator(value: packingProgress!.fraction),
               ] else
-                const Text('Progresso da bagagem disponível após cadastrar itens.'),
+                const Text(
+                  'Progresso da bagagem disponível após cadastrar itens.',
+                ),
             ],
             const SizedBox(height: 12),
             if (onItinerary != null) ...[

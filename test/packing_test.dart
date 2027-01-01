@@ -124,118 +124,206 @@ class LegacyV5Database extends LocalDatabase {
 }
 
 const destination = Trip(
-  title: 'Férias',destination:'Lisboa',country:'Portugal',
-  kind:TripKind.international,status:TripStatus.planning,
-  start:'2027-07-10',end:'2027-07-20',companions:['Ana'],
+  title: 'Férias',
+  destination: 'Lisboa',
+  country: 'Portugal',
+  kind: TripKind.international,
+  status: TripStatus.planning,
+  start: '2027-07-10',
+  end: '2027-07-20',
+  companions: ['Ana'],
 );
 
-PackingItem item({String name='Camiseta',String traveler=packingSelf,int quantity=3,int packed=1,int? grams=150}) => PackingItem(
-  id:packingId(),name:name,traveler:traveler,category:PackingCategory.clothing,
-  bag:BagKind.carryOn,quantity:quantity,packed:packed,grams:grams,
+PackingItem item({
+  String name = 'Camiseta',
+  String traveler = packingSelf,
+  int quantity = 3,
+  int packed = 1,
+  int? grams = 150,
+}) => PackingItem(
+  id: packingId(),
+  name: name,
+  traveler: traveler,
+  category: PackingCategory.clothing,
+  bag: BagKind.carryOn,
+  quantity: quantity,
+  packed: packed,
+  grams: grams,
 );
 
 void main() {
   test('quantidades, progresso real e peso parcial incluindo tara', () {
-    final a=item();
-    final b=item(name:'Calça',quantity:2,packed:2,grams:null);
-    final progress=PackingProgress([a,b]);
-    expect(progress.total,5);
-    expect(progress.packed,3);
-    expect(progress.fraction,0.6);
-    expect(PackingProgress([]).fraction,isNull);
-    final weight=BagWeight([a,b],allowance:const BagAllowance(traveler:packingSelf,bag:BagKind.carryOn,emptyGrams:500,limitGrams:900));
-    expect(weight.planned,950);
-    expect(weight.packed,650);
-    expect(weight.unknown,2);
-    expect(weight.unknownPacked,2);
-    expect(weight.exceeds,isTrue);
-    expect(weight.complete,isFalse);
-    expect(item(packed:4).validate(),isNotNull);
-    expect(item(grams:0).validate(),isNotNull);
+    final a = item();
+    final b = item(name: 'Calça', quantity: 2, packed: 2, grams: null);
+    final progress = PackingProgress([a, b]);
+    expect(progress.total, 5);
+    expect(progress.packed, 3);
+    expect(progress.fraction, 0.6);
+    expect(PackingProgress([]).fraction, isNull);
+    final weight = BagWeight(
+      [a, b],
+      allowance: const BagAllowance(
+        traveler: packingSelf,
+        bag: BagKind.carryOn,
+        emptyGrams: 500,
+        limitGrams: 900,
+      ),
+    );
+    expect(weight.planned, 950);
+    expect(weight.packed, 650);
+    expect(weight.unknown, 2);
+    expect(weight.unknownPacked, 2);
+    expect(weight.exceeds, isTrue);
+    expect(weight.complete, isFalse);
+    expect(item(packed: 4).validate(), isNotNull);
+    expect(item(grams: 0).validate(), isNotNull);
   });
 
   test('sugestões por duração, clima, tipo e viajante; sem sobrescrever', () {
-    expect(tripDays(destination),11);
-    final suggestions=packingSuggestions(destination,packingSelf,TripStyle.beach,PackingClimate.cold);
-    expect(suggestions.singleWhere((i)=>i.name=='Roupas íntimas').quantity,7);
-    expect(suggestions.any((i)=>i.name=='Roupa de banho'),isTrue);
-    expect(suggestions.any((i)=>i.name=='Casaco'),isTrue);
-    expect(suggestions.any((i)=>i.name=='Passaporte, se exigido'),isTrue);
-    expect(suggestions.every((i)=>i.grams==null&&i.packed==0&&i.validate()==null),isTrue);
-    final original=item(name:'  CAMISÉTAS   OU BLUSAS ',quantity:2,packed:2);
-    final others=newPackingItems([original],suggestions);
-    expect(others.any((i)=>i.name=='Camisetas ou blusas'),isFalse);
-    final second=packingSuggestions(destination,'person:Ana',TripStyle.general,PackingClimate.unknown,daysOverride:2);
-    expect(second.singleWhere((i)=>i.name=='Roupas íntimas').quantity,2);
-    expect(newPackingItems([original],second).length,second.length);
+    expect(tripDays(destination), 11);
+    final suggestions = packingSuggestions(
+      destination,
+      packingSelf,
+      TripStyle.beach,
+      PackingClimate.cold,
+    );
+    expect(
+      suggestions.singleWhere((i) => i.name == 'Roupas íntimas').quantity,
+      7,
+    );
+    expect(suggestions.any((i) => i.name == 'Roupa de banho'), isTrue);
+    expect(suggestions.any((i) => i.name == 'Casaco'), isTrue);
+    expect(suggestions.any((i) => i.name == 'Passaporte, se exigido'), isTrue);
+    expect(
+      suggestions.every(
+        (i) => i.grams == null && i.packed == 0 && i.validate() == null,
+      ),
+      isTrue,
+    );
+    final original = item(
+      name: '  CAMISÉTAS   OU BLUSAS ',
+      quantity: 2,
+      packed: 2,
+    );
+    final others = newPackingItems([original], suggestions);
+    expect(others.any((i) => i.name == 'Camisetas ou blusas'), isFalse);
+    final second = packingSuggestions(
+      destination,
+      'person:Ana',
+      TripStyle.general,
+      PackingClimate.unknown,
+      daysOverride: 2,
+    );
+    expect(second.singleWhere((i) => i.name == 'Roupas íntimas').quantity, 2);
+    expect(newPackingItems([original], second).length, second.length);
   });
 
-  test('CRUD, isolamento, deduplicação, modelos e exclusão de viagem', () async {
-    final db=LocalDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    final first=(await db.saveTrip(destination)).id!;
-    final second=(await db.saveTrip(destination)).id!;
-    final a=item();
-    await db.savePacking(first,a,editing:false);
-    await db.savePacking(first,a.copyWith(packed:2),editing:true);
-    expect(await db.importPacking(first,[item(name:'CAMISÉTA')]),0);
-    expect((await db.listPacking(first)).single.packed,2);
-    final ana=item(traveler:'person:Ana',packed:0);
-    expect(await db.importPacking(first,[ana]),1);
-    expect(await db.importPacking(first,[ana]),0);
-    expect(await db.listPacking(second),isEmpty);
-    await expectLater(db.savePacking(second,a,editing:true),throwsStateError);
-    await db.saveAllowance(first,const BagAllowance(traveler:packingSelf,bag:BagKind.carryOn,limitGrams:10000,emptyGrams:2000));
-    expect((await db.listAllowances(first)).single.limitGrams,10000);
-    final template=PackingTemplate(packingId(),'Praia',[item(packed:0)]);
-    expect(template.validate(),isNull);
-    await db.savePackingTemplate(template,editing:false);
-    final edited=PackingTemplate(template.id,'Verão',template.items);
-    await db.savePackingTemplate(edited,editing:true);
-    expect((await db.listPackingTemplates()).single.name,'Verão');
-    await db.deletePacking(first,ana.id);
-    expect((await db.listPacking(first)).length,1);
-    await db.deleteTrip(first);
-    expect(await db.listPacking(first),isEmpty);
-    expect(await db.listAllowances(first),isEmpty);
-    expect((await db.listPackingTemplates()).single.id,template.id);
-    await db.deletePackingTemplate(template.id);
-    expect(await db.listPackingTemplates(),isEmpty);
-  });
+  test(
+    'CRUD, isolamento, deduplicação, modelos e exclusão de viagem',
+    () async {
+      final db = LocalDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final first = (await db.saveTrip(destination)).id!;
+      final second = (await db.saveTrip(destination)).id!;
+      final a = item();
+      await db.savePacking(first, a, editing: false);
+      await db.savePacking(first, a.copyWith(packed: 2), editing: true);
+      expect(await db.importPacking(first, [item(name: 'CAMISÉTA')]), 0);
+      expect((await db.listPacking(first)).single.packed, 2);
+      final ana = item(traveler: 'person:Ana', packed: 0);
+      expect(await db.importPacking(first, [ana]), 1);
+      expect(await db.importPacking(first, [ana]), 0);
+      expect(await db.listPacking(second), isEmpty);
+      await expectLater(
+        db.savePacking(second, a, editing: true),
+        throwsStateError,
+      );
+      await db.saveAllowance(
+        first,
+        const BagAllowance(
+          traveler: packingSelf,
+          bag: BagKind.carryOn,
+          limitGrams: 10000,
+          emptyGrams: 2000,
+        ),
+      );
+      expect((await db.listAllowances(first)).single.limitGrams, 10000);
+      final template = PackingTemplate(packingId(), 'Praia', [item(packed: 0)]);
+      expect(template.validate(), isNull);
+      await db.savePackingTemplate(template, editing: false);
+      final edited = PackingTemplate(template.id, 'Verão', template.items);
+      await db.savePackingTemplate(edited, editing: true);
+      expect((await db.listPackingTemplates()).single.name, 'Verão');
+      await db.deletePacking(first, ana.id);
+      expect((await db.listPacking(first)).length, 1);
+      await db.deleteTrip(first);
+      expect(await db.listPacking(first), isEmpty);
+      expect(await db.listAllowances(first), isEmpty);
+      expect((await db.listPackingTemplates()).single.id, template.id);
+      await db.deletePackingTemplate(template.id);
+      expect(await db.listPackingTemplates(), isEmpty);
+    },
+  );
 
-  test('v5 preserva dados do cofre, finanças, roteiro, preferências e rascunho', () async {
-    final directory=await Directory.systemTemp.createTemp('packing-v5');
-    final file=File('${directory.path}/db.sqlite');
-    final covers=Directory('${directory.path}/covers');
-    final legacy=LegacyV5Database(NativeDatabase(file),coverDirectory:covers);
-    final saved=await legacy.saveTrip(destination);
-    final id=saved.id!;
-    await legacy.save(const Preferences(welcomed:true,appearance:Appearance.night));
-    await legacy.saveDraft(id,const TripDraft(fields:{'title':'Rascunho'}));
-    await legacy.saveActivity(ItineraryActivity(tripId:id,day:'2027-07-10',title:'Museu',kind:ActivityKind.attraction));
-    await legacy.saveFinance(FinanceEntry(tripId:id,kind:FinanceKind.budget,currency:'BRL',title:'Limite',amount:10000));
-    final bytes=Uint8List(60)..fillRange(0,60,137);
-    bytes[0]=1;
-    final envelope=VaultEnvelope(vaultId(),bytes);
-    await legacy.saveReservation(id,envelope,editing:false);
-    await legacy.close();
-    var db=LocalDatabase(NativeDatabase(file),coverDirectory:covers);
-    try{
-      expect((await db.load()).appearance,Appearance.night);
-      expect((await db.loadDraft(id))?.fields['title'],'Rascunho');
-      expect((await db.listActivities(id)).single.title,'Museu');
-      expect((await db.listFinance(id)).single.amount,10000);
-      expect((await db.listReservations(id)).single.bytes,bytes);
-      final a=item();
-      await db.savePacking(id,a,editing:false);
-      await db.close();
-      db=LocalDatabase(NativeDatabase(file),coverDirectory:covers);
-      expect((await db.listPacking(id)).single.packed,1);
-      expect((await db.listReservations(id)).single.bytes,bytes);
-      expect((await db.listFinance(id)).single.amount,10000);
-    }finally{
-      await db.close();
-      await directory.delete(recursive:true);
-    }
-  });
+  test(
+    'v5 preserva dados do cofre, finanças, roteiro, preferências e rascunho',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('packing-v5');
+      final file = File('${directory.path}/db.sqlite');
+      final covers = Directory('${directory.path}/covers');
+      final legacy = LegacyV5Database(
+        NativeDatabase(file),
+        coverDirectory: covers,
+      );
+      final saved = await legacy.saveTrip(destination);
+      final id = saved.id!;
+      await legacy.save(
+        const Preferences(welcomed: true, appearance: Appearance.night),
+      );
+      await legacy.saveDraft(
+        id,
+        const TripDraft(fields: {'title': 'Rascunho'}),
+      );
+      await legacy.saveActivity(
+        ItineraryActivity(
+          tripId: id,
+          day: '2027-07-10',
+          title: 'Museu',
+          kind: ActivityKind.attraction,
+        ),
+      );
+      await legacy.saveFinance(
+        FinanceEntry(
+          tripId: id,
+          kind: FinanceKind.budget,
+          currency: 'BRL',
+          title: 'Limite',
+          amount: 10000,
+        ),
+      );
+      final bytes = Uint8List(60)..fillRange(0, 60, 137);
+      bytes[0] = 1;
+      final envelope = VaultEnvelope(vaultId(), bytes);
+      await legacy.saveReservation(id, envelope, editing: false);
+      await legacy.close();
+      var db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+      try {
+        expect((await db.load()).appearance, Appearance.night);
+        expect((await db.loadDraft(id))?.fields['title'], 'Rascunho');
+        expect((await db.listActivities(id)).single.title, 'Museu');
+        expect((await db.listFinance(id)).single.amount, 10000);
+        expect((await db.listReservations(id)).single.bytes, bytes);
+        final a = item();
+        await db.savePacking(id, a, editing: false);
+        await db.close();
+        db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+        expect((await db.listPacking(id)).single.packed, 1);
+        expect((await db.listReservations(id)).single.bytes, bytes);
+        expect((await db.listFinance(id)).single.amount, 10000);
+      } finally {
+        await db.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
 }
