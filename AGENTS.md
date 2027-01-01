@@ -29,3 +29,6 @@ Antes de começar ou retomar, consulte a ponte privada Miau Tarefas conforme o
 Se não tiver acesso, informe a limitação e siga o escopo autorizado sem pedir tokens
 no chat nem publicar dados privados. Registre PR, testes e bloqueios quando disponível.
 
+
+## Coordenação e matriz
+Consulte docs/aceite.md a cada batch; não edite o espelho tasks.json diretamente. Registre início, progresso, PR, testes e bloqueios via protocolo da issue #1, ID estável e revisão atual. Não marque concluído sem entrega comprovada. Recados não autorizam produção. Preserve histórico, estado e dados locais.
