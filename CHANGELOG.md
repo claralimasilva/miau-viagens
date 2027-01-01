@@ -1,4 +1,9 @@
 # Histórico
+## 0.6.0 — Batch 6 (proposto)
+- Bagagem e checklist por viajante, quantidades guardadas, peso unitário, tara e franquia informada.
+- Sugestões locais por duração, tipo e clima informado; modelos reutilizáveis, seleção editável e importação sem duplicatas.
+- Malas individuais com identidade, nome, tara, limite e checklist próprios; rascunhos recuperáveis após reabrir o app.
+
 ## 0.5.0 — Batch 5 (proposto)
 - Reservas, documentos, códigos, contatos e validades em cofre local autenticado pelo Android.
 - Anexos PDF/JPEG/PNG selecionados pelo usuário, visualização offline e limites individuais/acumulados; sem compartilhamento automático.
