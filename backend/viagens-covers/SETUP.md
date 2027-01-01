@@ -16,9 +16,9 @@ Clara autorizou em 01/01/2027 o bucket privado já existente do Miauboxd, sem cr
 5. Secrets do servidor (nomes apenas): MIAU_VIAGENS_AWS_ACCESS_KEY_ID, MIAU_VIAGENS_AWS_SECRET_ACCESS_KEY (e MIAU_VIAGENS_AWS_SESSION_TOKEN apenas para sessão temporária), MIAU_VIAGENS_S3_BUCKET e MIAU_VIAGENS_S3_APPROVED_BUCKET com o mesmo valor privado aprovado, MIAU_VIAGENS_S3_REGION=us-east-2, MIAU_VIAGENS_OAUTH_CLIENT_ID dedicado. MIAU_VIAGENS_S3_ENABLED=false até auditoria e piloto. A chave pública do app não é credencial AWS.
 
 ## Conta Miau e Supabase — etapas separadas
-- Cliente OAuth 2.1 público dedicado Viagens, PKCE obrigatório, redirect HTTPS exato https://miau-conta.vercel.app/callback/miau-viagens. Não reutilizar IDs de outros apps. Adicionar retorno web/app link com pacote br.com.miau.viagens e SHA-256 do certificado permanente já verificado; Google usa o portal central. Auditar RLS dos demais apps antes de emitir tokens.
+- Cliente OAuth 2.1 público dedicado Viagens, PKCE obrigatório, redirect HTTPS exato https://miau-conta.vercel.app/callback/miau-viagens. Não reutilizar IDs de outros apps. Cliente dedicado cadastrado em 01/01/2027, ID público `3bee197a-a755-40b8-aee8-c755012e040e`, sem consentimentos ativos. A autorização do portal continua bloqueada. A candidata de isolamento no PR #17 da Conta Miau cria a prova booleana de consentimento/sessão atual e mantém Viagens desativado. Adicionar retorno web/app link com pacote br.com.miau.viagens e SHA-256 do certificado permanente já verificado; Google usa o portal central. Auditar RLS dos demais apps antes de emitir tokens.
 - Migração candidata em [ledger.candidate.sql](ledger.candidate.sql); criar migração oficial somente após aprovação e teste real isolado. Nenhuma alteração de produção desta candidata.
-- Edge Function privada de autenticação de usuário Miau Viagens; deploy dos fontes index.ts, contract.mjs, seal.mjs somente após aprovação. A configuração exige bucket/região exatos. Não expor endpoints com acesso service_role sem verificação de JWT, client_id e proprietário.
+- Edge Function privada de autenticação de usuário Miau Viagens; deploy dos fontes index.ts, contract.mjs, seal.mjs, oauth-proof.mjs somente após aprovação. A configuração exige bucket/região exatos. Não expor endpoints com acesso service_role sem verificação de JWT, client_id e proprietário.
 - Depois do teste real com duas contas sintéticas e remoção versionada, ativar o servidor; somente depois ativar a flag do workflow MIAU_VIAGENS_COVER_CLOUD_ENABLED e o ID público do cliente OAuth. Build APK apenas na main, jamais no PR.
 
 ## Exclusão
@@ -27,3 +27,7 @@ A exclusão no catálogo em nuvem esconde imediatamente a referência, mas mant�
 Acesso ao painel AWS pelo navegador da Nana retornou HTTP 403; a política é preparada, não aplicada. Não há credenciais reais neste repositório. O administrador precisa conceder a identidade e configurar os secrets privados antes do piloto.
 
 Referências oficiais: [condicional S3/IAM](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html), [OAuth e RLS](https://supabase.com/docs/guides/auth/oauth-server/token-security).
+
+## Evidência do piloto real de S3
+
+Em 01/01/2027 foi realizado um piloto restrito, com uma imagem fictícia, no bucket aprovado. Conexão/versão Ohio, PUT/GET com SHA-256, bloqueio de leitura e exclusão entre dois perfis **simulados**, remoção e rejeição de PUT tardio passaram; todas as versões sintéticas foram retiradas, e a função de teste foi fechada (HTTP 410). Sem IAM amplo, sem fotos do usuário, nenhum dado dos outros apps. A integração real com o cliente OAuth, o ledger e as proteções candidatas ainda exige validação e autorização específicas.

@@ -5,6 +5,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, GetBuc
 import jpeg from "npm:jpeg-js@0.4.4";
 import { createHandler, MAX_BYTES } from "./contract.mjs";
 import { sealAndErase, versionOk } from "./seal.mjs";
+import { verifyLiveConsent } from "./oauth-proof.mjs";
 const env = (key: string) => Deno.env.get(key) ?? "";
 const origin="https://gpdlrimrskohvgcanuod.supabase.co";
 const clientId=env("MIAU_VIAGENS_OAUTH_CLIENT_ID");
@@ -12,7 +13,7 @@ const bucket=env("MIAU_VIAGENS_S3_BUCKET");
 const region=env("MIAU_VIAGENS_S3_REGION");
 const configured=env("MIAU_VIAGENS_S3_ENABLED")==="true" &&
   env("SUPABASE_URL")===origin &&
-  /^[a-f0-9-]{36}$/.test(clientId) &&
+  clientId==="3bee197a-a755-40b8-aee8-c755012e040e" &&
   /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) &&
   bucket===env("MIAU_VIAGENS_S3_APPROVED_BUCKET") &&
   region==="us-east-2" &&
@@ -42,14 +43,19 @@ if (!configured) {
     const {data,error}=await admin.auth.getClaims(token);
     const c=data?.claims;
     if(error||!c||c.iss!==origin+"/auth/v1"||c.role!=="authenticated"||
-       c.is_anonymous!==false||c.client_id!==clientId||typeof c.sub!=="string") return null;
+       c.is_anonymous!==false||c.client_id!==clientId||typeof c.sub!=="string"||
+       typeof c.session_id!=="string"||!/^[a-f0-9-]{36}$/.test(c.session_id)) return null;
     // Confirm the OAuth subject and verified email against Auth itself.
     const user=await fetch(origin+"/auth/v1/oauth/userinfo",{headers:{
       Authorization:header,apikey:env("SUPABASE_ANON_KEY")
     },redirect:"error",signal:AbortSignal.timeout(10000)});
     if(!user.ok) return null;
     const identity=await user.json();
-    return identity.sub===c.sub && identity.email_verified===true ? c.sub:null;
+    if(identity.sub!==c.sub || identity.email_verified!==true) return null;
+    // The central pre-request/RPC checks the live OAuth session, client and
+    // consent on every operation; a valid cached JWT alone is insufficient.
+    if(!await verifyLiveConsent(header,env("SUPABASE_ANON_KEY"))) return null;
+    return c.sub;
   };
   const ledger={
     async limit(owner:string,kind:string) {
