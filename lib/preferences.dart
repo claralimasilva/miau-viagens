@@ -971,7 +971,8 @@ class LocalDatabase extends GeneratedDatabase
         );
         if (changed != 1) throw StateError('Item não encontrado');
       } else {
-        if ((await listPacking(tripId)).length >= 2000) throw StateError('Limite de itens');
+        final count = await customSelect('SELECT count(*) AS n FROM packing_items WHERE trip_id=?', variables: [Variable<int>(tripId)]).getSingle();
+        if (count.read<int>('n') >= 2000) throw StateError('Limite de itens');
         await customStatement(
           'INSERT INTO packing_items(trip_id,id,name_key,payload) VALUES(?,?,?,?)',
           [tripId,item.id,item.dedupKey,payload],
@@ -1072,7 +1073,8 @@ class LocalDatabase extends GeneratedDatabase
         );
         if (changed != 1) throw StateError('Modelo não encontrado');
       } else {
-        if ((await listPackingTemplates()).length >= 100) throw StateError('Limite de modelos');
+        final count = await customSelect('SELECT count(*) AS n FROM packing_templates').getSingle();
+        if (count.read<int>('n') >= 100) throw StateError('Limite de modelos');
         await customStatement(
           'INSERT INTO packing_templates(id,name_key,payload) VALUES(?,?,?)',
           [template.id,itemNameKey(template.name),payload],

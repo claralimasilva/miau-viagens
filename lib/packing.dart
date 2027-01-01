@@ -172,10 +172,10 @@ class PackingTemplate {
         items.isEmpty || items.length > 500) {
       return 'Informe um nome e de 1 a 500 itens para o modelo.';
     }
-    if (items.any((item) => item.validate() != null)) {
+    if (items.any((item) => item.validate() != null || item.traveler != packingSelf || item.packed != 0)) {
       return 'O modelo contém itens inválidos.';
     }
-    if (items.map((item) => itemNameKey(item.name)).toSet().length != items.length) {
+    if (items.map((item) => itemNameKey(item.name)).toSet().length != items.length || items.map((item) => item.id).toSet().length != items.length) {
       return 'O modelo contém nomes repetidos.';
     }
     return null;

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'packing.dart';
 import 'trips.dart';
 import 'cover_cloud_ui.dart';
 
@@ -70,6 +71,7 @@ class TripSummary extends StatelessWidget {
     this.onFinance,
     this.onReservations,
     this.onPacking,
+    this.packingProgress,
     this.highlight = false,
   });
 
@@ -80,6 +82,7 @@ class TripSummary extends StatelessWidget {
   final VoidCallback? onFinance;
   final VoidCallback? onReservations;
   final VoidCallback? onPacking;
+  final PackingProgress? packingProgress;
   final bool highlight;
 
   @override
@@ -116,9 +119,11 @@ class TripSummary extends StatelessWidget {
             ),
             if (highlight) ...[
               const SizedBox(height: 8),
-              const Text(
-                'Progresso disponível quando houver tarefas planejadas.',
-              ),
+              if (packingProgress != null && packingProgress!.total > 0) ...[
+                Text('Bagagem: ${packingProgress!.packed} de ${packingProgress!.total} unidades guardadas'),
+                LinearProgressIndicator(value: packingProgress!.fraction),
+              ] else
+                const Text('Progresso da bagagem disponível após cadastrar itens.'),
             ],
             const SizedBox(height: 12),
             if (onItinerary != null) ...[

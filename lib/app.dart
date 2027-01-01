@@ -161,6 +161,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   bool _loadError = false;
   bool _loading = false;
   bool _editorOpen = false;
+  int? _packingSummaryId;
+  PackingProgress? _packingSummary;
+  int _packingRequest = 0;
   DateTime _today = DateTime.now();
   Timer? _clock;
 
@@ -183,6 +186,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         now.month != _today.month ||
         now.day != _today.day) {
       setState(() => _today = now);
+      unawaited(_refreshPackingSummary());
     }
   }
 
@@ -211,7 +215,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     });
     try {
       final trips = await widget.trips.listTrips();
-      if (mounted) setState(() => _trips = trips);
+      if (mounted) {
+        setState(() => _trips = trips);
+        unawaited(_refreshPackingSummary());
+      }
     } catch (_) {
       if (mounted) setState(() => _loadError = true);
     } finally {
@@ -242,6 +249,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
             });
       });
       _checkDate();
+      unawaited(_refreshPackingSummary());
     } finally {
       _editorOpen = false;
     }
@@ -292,6 +300,38 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _refreshPackingSummary() async {
+    final token = ++_packingRequest;
+    final Object store = widget.trips;
+    final next = _trips == null ? null : nextAdventure(_trips!, _today);
+    final id = next?.id;
+    if (store is! PackingStore || id == null) {
+      if (mounted) {
+        setState(() {
+          _packingSummaryId = null;
+          _packingSummary = null;
+        });
+      }
+      return;
+    }
+    try {
+      final items = await store.listPacking(id);
+      if (mounted && token == _packingRequest) {
+        setState(() {
+          _packingSummaryId = id;
+          _packingSummary = PackingProgress(items);
+        });
+      }
+    } catch (_) {
+      if (mounted && token == _packingRequest) {
+        setState(() {
+          _packingSummaryId = null;
+          _packingSummary = null;
+        });
+      }
+    }
+  }
+
   Future<void> _openPacking(Trip trip) async {
     final Object store = widget.trips;
     if (store is! PackingStore || _editorOpen || trip.id == null) return;
@@ -302,6 +342,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           builder: (_) => PackingPage(trip: trip, store: store),
         ),
       );
+      if (mounted) await _refreshPackingSummary();
     } finally {
       _editorOpen = false;
     }
@@ -377,6 +418,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                                 : null,
                             onPacking: widget.trips is PackingStore
                                 ? () => _openPacking(next)
+                                : null,
+                            packingProgress: _packingSummaryId == next.id
+                                ? _packingSummary
                                 : null,
                             highlight: true,
                           )
