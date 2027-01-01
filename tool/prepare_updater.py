@@ -17,6 +17,7 @@ permissions = ""
 if "android.permission.INTERNET" not in text:
     permissions += '    <uses-permission android:name="android.permission.INTERNET" />\n'
 permissions += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
+permissions += '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n'
 # Keep the generated Flutter metadata/theme, icon references and activity configuration.
 assert text.count("<application") == 1
 text = text.replace("<application", permissions + "    <application", 1)
@@ -42,6 +43,12 @@ text = text.replace("</activity>", """
                     android:path="/callback/miau-viagens" />
             </intent-filter>
         </activity>""", 1)
+tree = ET.fromstring(text)
+app_node = tree.find('application')
+assert app_node is not None
+# Sensitive local records never participate in automatic OS backup/transfer.
+text = re.sub(r'\s+android:(allowBackup|fullBackupContent|dataExtractionRules)="[^"]*"', '', text)
+text = text.replace('<application', '<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/viagens_data_extraction"', 1)
 ET.fromstring(text)
 manifest.write_text(text)
 
@@ -65,6 +72,7 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     private var covers: CoverPicker? = null
     private var statements: StatementPicker? = null
+    private var vault: VaultBridge? = null
     private var callback: String? = null
     private var accountChannel: MethodChannel? = null
     private fun captureCallback(intent: Intent?) {
@@ -86,6 +94,7 @@ class MainActivity : FlutterActivity() {
         ApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         statements = StatementPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         captureCallback(intent)
         accountChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.miau.viagens/cover-account")
         accountChannel?.setMethodCallHandler { call, result ->
@@ -102,7 +111,16 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+    override fun onStop() {
+        vault?.onStop()
+        super.onStop()
+    }
+    override fun onDestroy() {
+        vault?.destroy()
+        super.onDestroy()
+    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (vault?.onActivityResult(requestCode, resultCode, data) == true) return
         if (statements?.onActivityResult(requestCode, resultCode, data) == true) return
         if (covers?.onActivityResult(requestCode, resultCode, data) != true) {
             super.onActivityResult(requestCode, resultCode, data)
@@ -117,9 +135,11 @@ java_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "ApkUpdater.java", java_dir / "ApkUpdater.java")
 shutil.copy2(root / "android-overlay/covers/CoverPicker.java", java_dir / "CoverPicker.java")
 shutil.copy2(root / "android-overlay/finance/StatementPicker.java", java_dir / "StatementPicker.java")
+shutil.copy2(root / "android-overlay/vault/VaultBridge.java", java_dir / "VaultBridge.java")
 xml_dir = main / "res/xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_paths.xml")
+shutil.copy2(root / "android-overlay/vault/viagens_data_extraction.xml", xml_dir / "viagens_data_extraction.xml")
 
 gradle = app / "build.gradle.kts"
 gradle_text = gradle.read_text()

@@ -1,4 +1,8 @@
 # Histórico
+## 0.5.0 — Batch 5 (proposto)
+- Reservas, documentos, códigos, contatos e validades em cofre local autenticado pelo Android.
+- Anexos PDF/JPEG/PNG selecionados pelo usuário, visualização offline e limites individuais/acumulados; sem compartilhamento automático.
+
 ## 0.4.0 — Batch 4 (proposto)
 - Orçamento geral e por categoria, despesas previstas/realizadas, pagamentos e parcelas por moeda.
 - Metas de economia, cotas ponderadas, saldos e reembolsos, armazenados localmente.
