@@ -6,6 +6,8 @@ import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
 import 'cover_cloud_ui.dart';
+import 'itinerary.dart';
+import 'itinerary_page.dart';
 import 'preferences.dart';
 import 'trip_pages.dart';
 import 'trips.dart';
@@ -239,6 +241,21 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openItinerary(Trip trip) async {
+    final Object store = widget.trips;
+    if (store is! ItineraryStore || _editorOpen || trip.id == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ItineraryPage(trip: trip, store: store),
+        ),
+      );
+    } finally {
+      _editorOpen = false;
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -298,6 +315,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                             trip: next,
                             today: _today,
                             onOpen: () => _edit(next),
+                            onItinerary: widget.trips is ItineraryStore
+                                ? () => _openItinerary(next)
+                                : null,
                             highlight: true,
                           )
                         else ...[
@@ -331,6 +351,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       today: _today,
                       onAdd: () => _edit(),
                       onOpen: (trip) => _edit(trip),
+                      onItinerary: widget.trips is ItineraryStore
+                          ? _openItinerary
+                          : null,
                     ),
                   const _Page(
                     key: PageStorageKey('explore'),
