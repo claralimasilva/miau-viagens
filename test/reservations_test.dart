@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -132,13 +131,38 @@ void main() {
       expiry: '2027-01-31',
     );
     expect(item.validate(), isNull);
-    expect(expiryNotice(item, DateTime(2027,1,1)), 'Vence em 30 dia(s)');
-    expect(expiryNotice(item, DateTime(2027,2,1)), 'Vencido');
-    expect(Reservation.fromJson(item.id, Map<String,dynamic>.from(item.toJson())).title, item.title);
-    expect(Reservation(id: item.id, kind: item.kind, title: item.title, start: '2027-02-30').validate(), isNotNull);
-    expect(Reservation(id: item.id, kind: item.kind, title: '', start: '2027-01-01').validate(), isNotNull);
-    expect(reservationScope(1,item.id), isNot(reservationScope(2,item.id)));
-    expect(attachmentScope(1,item.id,vaultId()), isNot(reservationScope(1,item.id)));
+    expect(expiryNotice(item, DateTime(2027, 1, 1)), 'Vence em 30 dia(s)');
+    expect(expiryNotice(item, DateTime(2027, 2, 1)), 'Vencido');
+    expect(
+      Reservation.fromJson(
+        item.id,
+        Map<String, dynamic>.from(item.toJson()),
+      ).title,
+      item.title,
+    );
+    expect(
+      Reservation(
+        id: item.id,
+        kind: item.kind,
+        title: item.title,
+        start: '2027-02-30',
+      ).validate(),
+      isNotNull,
+    );
+    expect(
+      Reservation(
+        id: item.id,
+        kind: item.kind,
+        title: '',
+        start: '2027-01-01',
+      ).validate(),
+      isNotNull,
+    );
+    expect(reservationScope(1, item.id), isNot(reservationScope(2, item.id)));
+    expect(
+      attachmentScope(1, item.id, vaultId()),
+      isNot(reservationScope(1, item.id)),
+    );
   });
 
   test('opaque storage, scope isolation, limits, deletion', () async {
@@ -147,61 +171,102 @@ void main() {
     final first = (await trip(db)).id!;
     final second = (await trip(db)).id!;
     final record = envelope();
-    await db.saveReservation(first,record,editing:false);
-    expect(await db.listReservations(second),isEmpty);
-    await expectLater(db.saveReservation(second,record,editing:true),throwsStateError);
-    final a = envelope(8*1024*1024);
-    final b = envelope(8*1024*1024);
-    await db.saveAttachment(first,record.id,a);
-    await db.saveAttachment(first,record.id,b);
-    await expectLater(db.saveAttachment(first,record.id,envelope(8*1024*1024+29)),throwsStateError);
-    expect(await db.vaultUsage(first),16*1024*1024);
-    expect((await db.listAttachments(first,record.id)).length,2);
-    await expectLater(db.saveAttachment(second,record.id,envelope()),throwsStateError);
-    final invalid = VaultEnvelope(vaultId(),Uint8List(60));
-    await expectLater(db.saveReservation(first,invalid,editing:false),throwsArgumentError);
-    await db.deleteAttachment(first,record.id,a.id);
-    expect(await db.vaultUsage(first),8*1024*1024);
-    await db.deleteReservation(first,record.id);
-    expect(await db.vaultUsage(first),0);
-    await db.saveReservation(first,record,editing:false);
-    await db.saveAttachment(first,record.id,envelope());
+    await db.saveReservation(first, record, editing: false);
+    expect(await db.listReservations(second), isEmpty);
+    await expectLater(
+      db.saveReservation(second, record, editing: true),
+      throwsStateError,
+    );
+    final a = envelope(8 * 1024 * 1024);
+    final b = envelope(8 * 1024 * 1024);
+    await db.saveAttachment(first, record.id, a);
+    await db.saveAttachment(first, record.id, b);
+    await expectLater(
+      db.saveAttachment(first, record.id, envelope(8 * 1024 * 1024 + 29)),
+      throwsStateError,
+    );
+    expect(await db.vaultUsage(first), 16 * 1024 * 1024);
+    expect((await db.listAttachments(first, record.id)).length, 2);
+    await expectLater(
+      db.saveAttachment(second, record.id, envelope()),
+      throwsStateError,
+    );
+    final invalid = VaultEnvelope(vaultId(), Uint8List(60));
+    await expectLater(
+      db.saveReservation(first, invalid, editing: false),
+      throwsArgumentError,
+    );
+    await db.deleteAttachment(first, record.id, a.id);
+    expect(await db.vaultUsage(first), 8 * 1024 * 1024);
+    await db.deleteReservation(first, record.id);
+    expect(await db.vaultUsage(first), 0);
+    await db.saveReservation(first, record, editing: false);
+    await db.saveAttachment(first, record.id, envelope());
     await db.deleteTrip(first);
-    expect(await db.listReservations(first),isEmpty);
-    expect(await db.vaultUsage(first),0);
-    expect((await db.listTrips()).single.id,second);
+    expect(await db.listReservations(first), isEmpty);
+    expect(await db.vaultUsage(first), 0);
+    expect((await db.listTrips()).single.id, second);
   });
 
-  test('v4 migration preserves finance, itinerary, preferences and drafts', () async {
-    final dir = await Directory.systemTemp.createTemp('vault-v4');
-    final file = File('${dir.path}/db.sqlite');
-    final covers = Directory('${dir.path}/covers');
-    final legacy = LegacyV4Database(NativeDatabase(file),coverDirectory:covers);
-    final saved = await trip(legacy);
-    final id = saved.id!;
-    await legacy.save(const Preferences(welcomed:true,appearance:Appearance.night));
-    await legacy.saveDraft(id, const TripDraft(fields:{'title':'Rascunho'}));
-    await legacy.saveActivity(ItineraryActivity(tripId:id,day:'2027-01-01',title:'Museu',kind:ActivityKind.attraction));
-    await legacy.saveFinance(FinanceEntry(tripId:id,kind:FinanceKind.budget,currency:'BRL',title:'Limite',amount:10000));
-    await legacy.close();
-    var db = LocalDatabase(NativeDatabase(file),coverDirectory:covers);
-    try {
-      expect((await db.load()).appearance,Appearance.night);
-      expect((await db.loadDraft(id))?.fields['title'],'Rascunho');
-      expect((await db.listActivities(id)).single.title,'Museu');
-      expect((await db.listFinance(id)).single.amount,10000);
-      final record = envelope();
-      final attachment = envelope();
-      await db.saveReservation(id,record,editing:false);
-      await db.saveAttachment(id,record.id,attachment);
-      await db.close();
-      db = LocalDatabase(NativeDatabase(file),coverDirectory:covers);
-      expect((await db.listReservations(id)).single.bytes,record.bytes);
-      expect(await db.readAttachment(id,record.id,attachment.id),attachment.bytes);
-      expect((await db.listFinance(id)).single.amount,10000);
-    } finally {
-      await db.close();
-      await dir.delete(recursive:true);
-    }
-  });
+  test(
+    'v4 migration preserves finance, itinerary, preferences and drafts',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('vault-v4');
+      final file = File('${dir.path}/db.sqlite');
+      final covers = Directory('${dir.path}/covers');
+      final legacy = LegacyV4Database(
+        NativeDatabase(file),
+        coverDirectory: covers,
+      );
+      final saved = await trip(legacy);
+      final id = saved.id!;
+      await legacy.save(
+        const Preferences(welcomed: true, appearance: Appearance.night),
+      );
+      await legacy.saveDraft(
+        id,
+        const TripDraft(fields: {'title': 'Rascunho'}),
+      );
+      await legacy.saveActivity(
+        ItineraryActivity(
+          tripId: id,
+          day: '2027-01-01',
+          title: 'Museu',
+          kind: ActivityKind.attraction,
+        ),
+      );
+      await legacy.saveFinance(
+        FinanceEntry(
+          tripId: id,
+          kind: FinanceKind.budget,
+          currency: 'BRL',
+          title: 'Limite',
+          amount: 10000,
+        ),
+      );
+      await legacy.close();
+      var db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+      try {
+        expect((await db.load()).appearance, Appearance.night);
+        expect((await db.loadDraft(id))?.fields['title'], 'Rascunho');
+        expect((await db.listActivities(id)).single.title, 'Museu');
+        expect((await db.listFinance(id)).single.amount, 10000);
+        final record = envelope();
+        final attachment = envelope();
+        await db.saveReservation(id, record, editing: false);
+        await db.saveAttachment(id, record.id, attachment);
+        await db.close();
+        db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+        expect((await db.listReservations(id)).single.bytes, record.bytes);
+        expect(
+          await db.readAttachment(id, record.id, attachment.id),
+          attachment.bytes,
+        );
+        expect((await db.listFinance(id)).single.amount, 10000);
+      } finally {
+        await db.close();
+        await dir.delete(recursive: true);
+      }
+    },
+  );
 }

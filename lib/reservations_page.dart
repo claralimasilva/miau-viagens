@@ -200,7 +200,9 @@ class _ReservationsPageState extends State<ReservationsPage>
         await _lock();
         return false;
       }
-      records.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      records.sort(
+        (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      );
       setState(() {
         _records = records;
         _usage = usage;
@@ -214,7 +216,8 @@ class _ReservationsPageState extends State<ReservationsPage>
       return true;
     } catch (_) {
       await _lock(
-        message: 'Não foi possível abrir o cofre. Os dados foram preservados. '
+        message:
+            'Não foi possível abrir o cofre. Os dados foram preservados. '
             'Verifique o bloqueio de tela do Android.',
       );
       return false;
@@ -234,7 +237,10 @@ class _ReservationsPageState extends State<ReservationsPage>
       _attachments = [];
     });
     try {
-      final attachments = await widget.store.listAttachments(_tripId, record.id);
+      final attachments = await widget.store.listAttachments(
+        _tripId,
+        record.id,
+      );
       if (mounted && token == _epoch) {
         setState(() => _attachments = attachments);
       }
@@ -279,11 +285,14 @@ class _ReservationsPageState extends State<ReservationsPage>
       );
       if (!mounted || token != _epoch) return;
       setState(() {
-        _records = [
-          for (final item in _records)
-            if (item.id != record.id) item,
-          record,
-        ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        _records =
+            [
+              for (final item in _records)
+                if (item.id != record.id) item,
+              record,
+            ]..sort(
+              (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+            );
         _editing = false;
         _editRecord = null;
         _busy = false;
@@ -291,7 +300,9 @@ class _ReservationsPageState extends State<ReservationsPage>
       await _select(record);
     } catch (_) {
       if (mounted && token == _epoch) {
-        setState(() => _error = 'Não foi possível salvar. Os campos foram mantidos enquanto o cofre estiver aberto.');
+        setState(
+          () => _error = 'Não foi possível salvar. Os campos foram mantidos enquanto o cofre estiver aberto.',
+        );
       }
     } finally {
       plain.fillRange(0, plain.length, 0);
@@ -323,8 +334,16 @@ class _ReservationsPageState extends State<ReservationsPage>
 
   Future<void> _deleteRecord(Reservation record) async {
     final token = _epoch;
-    if (!await _confirm('Excluir registro?', 'A reserva e seus anexos serão removidos deste aparelho.', 'Excluir') ||
-        !mounted || token != _epoch || _busy) return;
+    if (!await _confirm(
+          'Excluir registro?',
+          'A reserva e seus anexos serão removidos deste aparelho.',
+          'Excluir',
+        ) ||
+        !mounted ||
+        token != _epoch ||
+        _busy) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.store.deleteReservation(_tripId, record.id);
@@ -346,10 +365,21 @@ class _ReservationsPageState extends State<ReservationsPage>
     }
   }
 
-  Future<void> _deleteAttachment(Reservation record, VaultAttachment attachment) async {
+  Future<void> _deleteAttachment(
+    Reservation record,
+    VaultAttachment attachment,
+  ) async {
     final token = _epoch;
-    if (!await _confirm('Excluir anexo?', 'O arquivo original não será alterado.', 'Excluir') ||
-        !mounted || token != _epoch || _busy) return;
+    if (!await _confirm(
+          'Excluir anexo?',
+          'O arquivo original não será alterado.',
+          'Excluir',
+        ) ||
+        !mounted ||
+        token != _epoch ||
+        _busy) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.store.deleteAttachment(_tripId, record.id, attachment.id);
@@ -374,7 +404,10 @@ class _ReservationsPageState extends State<ReservationsPage>
     if (_busy || _picking || !_unlocked) return;
     final remaining = vaultLimit - _usage;
     if (remaining <= encryptionOverhead + 1 || _attachments.length >= 50) {
-      setState(() => _error = 'Limite de anexos atingido. Remova um arquivo antes de importar.');
+      setState(
+        () => _error =
+            'Limite de anexos atingido. Remova um arquivo antes de importar.',
+      );
       return;
     }
     final recordId = record.id;
@@ -388,7 +421,9 @@ class _ReservationsPageState extends State<ReservationsPage>
       if (!mounted || bytes == null) return;
       if (bytes.length > documentLimit ||
           bytes.length + encryptionOverhead > remaining) {
-        setState(() => _error = 'O arquivo excede o limite individual ou o espaço restante. O original foi mantido.');
+        setState(
+          () => _error = 'O arquivo excede o limite individual ou o espaço restante. O original foi mantido.',
+        );
         return;
       }
       if (!await _foreground() || !await _unlock() || !mounted) return;
@@ -417,8 +452,11 @@ class _ReservationsPageState extends State<ReservationsPage>
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Não foi possível importar o arquivo. '
-            'Use PDF sem senha, JPEG ou PNG; o original foi preservado.');
+        setState(
+          () => _error =
+              'Não foi possível importar o arquivo. '
+              'Use PDF sem senha, JPEG ou PNG; o original foi preservado.',
+        );
       }
     } finally {
       if (bytes != null) bytes.fillRange(0, bytes.length, 0);
@@ -442,7 +480,11 @@ class _ReservationsPageState extends State<ReservationsPage>
     ui.Codec? codec;
     ui.Image? image;
     try {
-      final envelope = await widget.store.readAttachment(_tripId, record.id, id);
+      final envelope = await widget.store.readAttachment(
+        _tripId,
+        record.id,
+        id,
+      );
       final result = await widget.bridge.preview(
         attachmentScope(_tripId, record.id, id),
         envelope,
@@ -463,7 +505,9 @@ class _ReservationsPageState extends State<ReservationsPage>
       });
     } catch (_) {
       if (mounted && token == _epoch) {
-        setState(() => _error = 'Não foi possível abrir esta página. Desbloqueie novamente se necessário.');
+        setState(
+          () => _error = 'Não foi possível abrir esta página. Desbloqueie novamente se necessário.',
+        );
       }
     } finally {
       image?.dispose();
@@ -477,7 +521,11 @@ class _ReservationsPageState extends State<ReservationsPage>
     if (_busy || _authenticating || _picking) return;
     if (_editing && _unlocked) {
       final token = _epoch;
-      final confirmed = await _confirm('Sair da edição?', 'Alterações não salvas serão descartadas.', 'Sair');
+      final confirmed = await _confirm(
+        'Sair da edição?',
+        'Alterações não salvas serão descartadas.',
+        'Sair',
+      );
       if (confirmed && mounted && token == _epoch) {
         setState(() {
           _editing = false;
@@ -514,12 +562,18 @@ class _ReservationsPageState extends State<ReservationsPage>
       const SizedBox(height: 12),
       Text('Cofre protegido', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
-      const Text('Reservas e documentos são criptografados no aparelho. '
-          'Desbloqueie com a biometria ou o PIN, padrão ou senha do Android. '
-          'O cofre fecha ao sair do aplicativo ou ao expirar a sessão.'),
+      const Text(
+        'Reservas e documentos são criptografados no aparelho. '
+        'Desbloqueie com a biometria ou o PIN, padrão ou senha do Android. '
+        'O cofre fecha ao sair do aplicativo ou ao expirar a sessão.',
+      ),
       const SizedBox(height: 16),
       FilledButton(
-        onPressed: _authenticating || _picking ? null : _secure ? _unlock : _enableProtection,
+        onPressed: _authenticating || _picking
+            ? null
+            : _secure
+            ? _unlock
+            : _enableProtection,
         child: Text(_secure ? 'Desbloquear cofre' : 'Tentar ativar proteção'),
       ),
       if (_picking) const Text('Aguardando seleção do arquivo…'),
@@ -531,7 +585,10 @@ class _ReservationsPageState extends State<ReservationsPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton(onPressed: _busy ? null : () => _startEditor(), child: const Text('Nova reserva ou documento')),
+        FilledButton(
+          onPressed: _busy ? null : () => _startEditor(),
+          child: const Text('Nova reserva ou documento'),
+        ),
         const SizedBox(height: 8),
         Text('Anexos: ${_mib(_usage)} de ${_mib(vaultLimit)} MiB usados'),
         const SizedBox(height: 12),
@@ -540,13 +597,20 @@ class _ReservationsPageState extends State<ReservationsPage>
           itemHeight: null,
           value: _filter,
           items: [
-            const DropdownMenuItem<ReservationKind?>(value: null, child: Text('Todos os tipos')),
+            const DropdownMenuItem<ReservationKind?>(
+              value: null,
+              child: Text('Todos os tipos'),
+            ),
             for (final kind in ReservationKind.values)
-              DropdownMenuItem<ReservationKind?>(value: kind, child: Text(kind.label)),
+              DropdownMenuItem<ReservationKind?>(
+                value: kind,
+                child: Text(kind.label),
+              ),
           ],
           onChanged: _busy ? null : (value) => setState(() => _filter = value),
         ),
-        if (visible.isEmpty) const Text('Nenhuma reserva ou documento neste filtro.'),
+        if (visible.isEmpty)
+          const Text('Nenhuma reserva ou documento neste filtro.'),
         for (final item in visible) ...[
           Card(
             child: Padding(
@@ -554,11 +618,20 @@ class _ReservationsPageState extends State<ReservationsPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(item.title, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    item.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   Text('${item.kind.label} · ${item.status.label}'),
                   if (item.start != null) Text(formatDate(item.start)),
-                  if (expiryNotice(item, DateTime.now()) case final String notice)
-                    Text(notice, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  if (expiryNotice(item, DateTime.now())
+                      case final String notice)
+                    Text(
+                      notice,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   OutlinedButton(
                     onPressed: _busy ? null : () => _select(item),
                     child: const Text('Abrir registro'),
@@ -584,12 +657,20 @@ class _ReservationsPageState extends State<ReservationsPage>
       if (record.end != null) Text('Fim: ${formatDate(record.end)}'),
       if (record.expiry != null) Text('Validade: ${formatDate(record.expiry)}'),
       if (expiryNotice(record, DateTime.now()) case final String notice)
-        Text(notice, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        Text(
+          notice,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
       if (record.contact.isNotEmpty) Text('Contato: ${record.contact}'),
       if (record.notes.isNotEmpty) Text(record.notes),
       const SizedBox(height: 12),
-      FilledButton(onPressed: _busy ? null : () => _pickAttachment(record), child: const Text('Adicionar PDF, imagem ou QR')),
-      Text('Até 8 MiB por arquivo e 24 MiB por viagem. Usado: ${_mib(_usage)} MiB.'),
+      FilledButton(
+        onPressed: _busy ? null : () => _pickAttachment(record),
+        child: const Text('Adicionar PDF, imagem ou QR'),
+      ),
+      Text(
+        'Até 8 MiB por arquivo e 24 MiB por viagem. Usado: ${_mib(_usage)} MiB.',
+      ),
       const SizedBox(height: 8),
       if (_attachments.isEmpty) const Text('Nenhum anexo neste registro.'),
       for (var i = 0; i < _attachments.length; i++)
@@ -603,8 +684,18 @@ class _ReservationsPageState extends State<ReservationsPage>
                 Wrap(
                   spacing: 8,
                   children: [
-                    TextButton(onPressed: _busy ? null : () => _preview(record, _attachments[i].id, 0), child: const Text('Abrir offline')),
-                    TextButton(onPressed: _busy ? null : () => _deleteAttachment(record, _attachments[i]), child: const Text('Excluir')),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _preview(record, _attachments[i].id, 0),
+                      child: const Text('Abrir offline'),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _deleteAttachment(record, _attachments[i]),
+                      child: const Text('Excluir'),
+                    ),
                   ],
                 ),
               ],
@@ -612,8 +703,14 @@ class _ReservationsPageState extends State<ReservationsPage>
           ),
         ),
       const SizedBox(height: 8),
-      OutlinedButton(onPressed: _busy ? null : () => _startEditor(record), child: const Text('Editar registro')),
-      TextButton(onPressed: _busy ? null : () => _deleteRecord(record), child: const Text('Excluir registro')),
+      OutlinedButton(
+        onPressed: _busy ? null : () => _startEditor(record),
+        child: const Text('Editar registro'),
+      ),
+      TextButton(
+        onPressed: _busy ? null : () => _deleteRecord(record),
+        child: const Text('Excluir registro'),
+      ),
     ],
   );
 
@@ -625,9 +722,22 @@ class _ReservationsPageState extends State<ReservationsPage>
         spacing: 8,
         runSpacing: 8,
         children: [
-          OutlinedButton(onPressed: !_busy && _page > 0 ? () => _preview(record, _previewId!, _page - 1) : null, child: const Text('Anterior')),
-          OutlinedButton(onPressed: !_busy && _page + 1 < _pages ? () => _preview(record, _previewId!, _page + 1) : null, child: const Text('Próxima')),
-          TextButton(onPressed: _busy ? null : () => setState(_disposeImage), child: const Text('Fechar anexo')),
+          OutlinedButton(
+            onPressed: !_busy && _page > 0
+                ? () => _preview(record, _previewId!, _page - 1)
+                : null,
+            child: const Text('Anterior'),
+          ),
+          OutlinedButton(
+            onPressed: !_busy && _page + 1 < _pages
+                ? () => _preview(record, _previewId!, _page + 1)
+                : null,
+            child: const Text('Próxima'),
+          ),
+          TextButton(
+            onPressed: _busy ? null : () => setState(_disposeImage),
+            child: const Text('Fechar anexo'),
+          ),
         ],
       ),
       const SizedBox(height: 8),
@@ -668,9 +778,13 @@ class _ReservationsPageState extends State<ReservationsPage>
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (_busy || _authenticating || _picking) const LinearProgressIndicator(),
+              if (_busy || _authenticating || _picking)
+                const LinearProgressIndicator(),
               if (_error != null) ...[
-                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
                 const SizedBox(height: 8),
               ],
               if (!_unlocked)
@@ -718,20 +832,40 @@ class _ReservationEditor extends StatefulWidget {
 class _ReservationEditorState extends State<_ReservationEditor> {
   late final _id = widget.initial?.id ?? vaultId();
   late ReservationKind _kind = widget.initial?.kind ?? ReservationKind.flight;
-  late ReservationStatus _status = widget.initial?.status ?? ReservationStatus.planned;
+  late ReservationStatus _status =
+      widget.initial?.status ?? ReservationStatus.planned;
   late final _title = TextEditingController(text: widget.initial?.title);
   late final _provider = TextEditingController(text: widget.initial?.provider);
   late final _code = TextEditingController(text: widget.initial?.code);
-  late final _start = TextEditingController(text: widget.initial?.start == null ? '' : formatDate(widget.initial!.start));
-  late final _end = TextEditingController(text: widget.initial?.end == null ? '' : formatDate(widget.initial!.end));
-  late final _expiry = TextEditingController(text: widget.initial?.expiry == null ? '' : formatDate(widget.initial!.expiry));
+  late final _start = TextEditingController(
+    text: widget.initial?.start == null
+        ? ''
+        : formatDate(widget.initial!.start),
+  );
+  late final _end = TextEditingController(
+    text: widget.initial?.end == null ? '' : formatDate(widget.initial!.end),
+  );
+  late final _expiry = TextEditingController(
+    text: widget.initial?.expiry == null
+        ? ''
+        : formatDate(widget.initial!.expiry),
+  );
   late final _contact = TextEditingController(text: widget.initial?.contact);
   late final _notes = TextEditingController(text: widget.initial?.notes);
   String? _error;
 
   @override
   void dispose() {
-    for (final field in [_title, _provider, _code, _start, _end, _expiry, _contact, _notes]) {
+    for (final field in [
+      _title,
+      _provider,
+      _code,
+      _start,
+      _end,
+      _expiry,
+      _contact,
+      _notes,
+    ]) {
       field.dispose();
     }
     super.dispose();
@@ -748,10 +882,17 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       return;
     }
     final record = Reservation(
-      id: _id, kind: _kind, title: _title.text.trim(), status: _status,
-      provider: _provider.text.trim(), code: _code.text.trim(),
-      start: start, end: end, expiry: expiry,
-      contact: _contact.text.trim(), notes: _notes.text.trim(),
+      id: _id,
+      kind: _kind,
+      title: _title.text.trim(),
+      status: _status,
+      provider: _provider.text.trim(),
+      code: _code.text.trim(),
+      start: start,
+      end: end,
+      expiry: expiry,
+      contact: _contact.text.trim(),
+      notes: _notes.text.trim(),
     );
     final error = record.validate();
     if (error != null) {
@@ -762,7 +903,13 @@ class _ReservationEditorState extends State<_ReservationEditor> {
     widget.onSave(record);
   }
 
-  Widget _field(TextEditingController controller, String label, {int? limit, bool date = false, bool multiline = false}) => Padding(
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    int? limit,
+    bool date = false,
+    bool multiline = false,
+  }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextField(
       controller: controller,
@@ -772,7 +919,10 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       keyboardType: date ? TextInputType.datetime : TextInputType.text,
       enableSuggestions: false,
       autocorrect: false,
-      decoration: InputDecoration(labelText: label, hintText: date ? 'dd/mm/aaaa' : null),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: date ? 'dd/mm/aaaa' : null,
+      ),
     ),
   );
 
@@ -780,8 +930,13 @@ class _ReservationEditorState extends State<_ReservationEditor> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(widget.initial == null ? 'Novo registro' : 'Editar registro', style: Theme.of(context).textTheme.titleLarge),
-      const Text('Por segurança, alterações não salvas são descartadas ao bloquear o cofre.'),
+      Text(
+        widget.initial == null ? 'Novo registro' : 'Editar registro',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const Text(
+        'Por segurança, alterações não salvas são descartadas ao bloquear o cofre.',
+      ),
       const SizedBox(height: 8),
       DropdownButton<ReservationKind>(
         isExpanded: true,
@@ -791,9 +946,11 @@ class _ReservationEditorState extends State<_ReservationEditor> {
           for (final kind in ReservationKind.values)
             DropdownMenuItem(value: kind, child: Text(kind.label)),
         ],
-        onChanged: widget.busy ? null : (value) {
-          if (value != null) setState(() => _kind = value);
-        },
+        onChanged: widget.busy
+            ? null
+            : (value) {
+                if (value != null) setState(() => _kind = value);
+              },
       ),
       _field(_title, 'Título', limit: 120),
       Wrap(
@@ -804,7 +961,9 @@ class _ReservationEditorState extends State<_ReservationEditor> {
             ChoiceChip(
               label: Text(status.label),
               selected: _status == status,
-              onSelected: widget.busy ? null : (_) => setState(() => _status = status),
+              onSelected: widget.busy
+                  ? null
+                  : (_) => setState(() => _status = status),
             ),
         ],
       ),
@@ -815,10 +974,25 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       _field(_end, 'Data final (opcional)', date: true),
       _field(_expiry, 'Validade (opcional)', date: true),
       _field(_contact, 'Contato (telefone, e-mail)', limit: 250),
-      _field(_notes, 'Observações, horários e endereço', limit: 2000, multiline: true),
-      if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      FilledButton(onPressed: widget.busy ? null : _save, child: const Text('Salvar registro')),
-      TextButton(onPressed: widget.busy ? null : widget.onCancel, child: const Text('Cancelar')),
+      _field(
+        _notes,
+        'Observações, horários e endereço',
+        limit: 2000,
+        multiline: true,
+      ),
+      if (_error != null)
+        Text(
+          _error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      FilledButton(
+        onPressed: widget.busy ? null : _save,
+        child: const Text('Salvar registro'),
+      ),
+      TextButton(
+        onPressed: widget.busy ? null : widget.onCancel,
+        child: const Text('Cancelar'),
+      ),
     ],
   );
 }

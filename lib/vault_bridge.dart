@@ -24,7 +24,8 @@ class AndroidVaultBridge implements VaultBridge {
   static const _channel = MethodChannel('br.com.miau.viagens/vault');
 
   @override
-  Future<void> secure(bool active) => _channel.invokeMethod<void>('secure', active);
+  Future<void> secure(bool active) =>
+      _channel.invokeMethod<void>('secure', active);
 
   @override
   Future<bool> unlock({required bool hasRecords}) async =>
@@ -34,18 +35,12 @@ class AndroidVaultBridge implements VaultBridge {
   Future<void> lock() => _channel.invokeMethod<void>('lock');
 
   @override
-  Future<Uint8List> seal(String scope, Uint8List bytes) async =>
-      (await _channel.invokeMethod<Uint8List>('seal', {
-        'scope': scope,
-        'bytes': bytes,
-      }))!;
+  Future<Uint8List> seal(String scope, Uint8List bytes) async => (await _channel
+      .invokeMethod<Uint8List>('seal', {'scope': scope, 'bytes': bytes}))!;
 
   @override
-  Future<Uint8List> open(String scope, Uint8List bytes) async =>
-      (await _channel.invokeMethod<Uint8List>('open', {
-        'scope': scope,
-        'bytes': bytes,
-      }))!;
+  Future<Uint8List> open(String scope, Uint8List bytes) async => (await _channel
+      .invokeMethod<Uint8List>('open', {'scope': scope, 'bytes': bytes}))!;
 
   @override
   Future<Uint8List?> pick() => _channel.invokeMethod<Uint8List>('pick');

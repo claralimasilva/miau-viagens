@@ -389,7 +389,9 @@ class LocalDatabase extends GeneratedDatabase
         id,
       ]);
       await customStatement('DELETE FROM finance_aux WHERE trip_id=?', [id]);
-      await customStatement('DELETE FROM vault_attachments WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM vault_attachments WHERE trip_id=?', [
+        id,
+      ]);
       await customStatement('DELETE FROM vault_records WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
@@ -733,7 +735,8 @@ class LocalDatabase extends GeneratedDatabase
   }
 
   void _checkEnvelope(VaultEnvelope record, int limit) {
-    if (!validVaultId(record.id) || record.bytes.length <= encryptionOverhead ||
+    if (!validVaultId(record.id) ||
+        record.bytes.length <= encryptionOverhead ||
         record.bytes.length > limit + encryptionOverhead ||
         record.bytes.first != 1) {
       throw ArgumentError('Envelope inválido');
@@ -753,22 +756,41 @@ class LocalDatabase extends GeneratedDatabase
   }
 
   @override
-  Future<void> saveReservation(int tripId, VaultEnvelope record, {required bool editing}) async {
+  Future<void> saveReservation(
+    int tripId,
+    VaultEnvelope record, {
+    required bool editing,
+  }) async {
     _checkEnvelope(record, vaultRecordLimit);
     await transaction(() async {
-      final trip = await customSelect('SELECT id FROM trips WHERE id=?', variables: [Variable<int>(tripId)]).getSingleOrNull();
+      final trip = await customSelect(
+        'SELECT id FROM trips WHERE id=?',
+        variables: [Variable<int>(tripId)],
+      ).getSingleOrNull();
       if (trip == null) throw StateError('Viagem não encontrada');
       if (editing) {
         final changed = await customUpdate(
           'UPDATE vault_records SET envelope=? WHERE trip_id=? AND id=?',
-          variables: [Variable<Uint8List>(record.bytes), Variable<int>(tripId), Variable<String>(record.id)],
+          variables: [
+            Variable<Uint8List>(record.bytes),
+            Variable<int>(tripId),
+            Variable<String>(record.id),
+          ],
           updates: const {},
         );
         if (changed != 1) throw StateError('Registro não encontrado');
       } else {
-        final count = await customSelect('SELECT count(*) AS n FROM vault_records WHERE trip_id=?', variables: [Variable<int>(tripId)]).getSingle();
-        if (count.read<int>('n') >= 500) throw StateError('Limite de 500 registros por viagem');
-        await customStatement('INSERT INTO vault_records(trip_id,id,envelope) VALUES(?,?,?)', [tripId,record.id,record.bytes]);
+        final count = await customSelect(
+          'SELECT count(*) AS n FROM vault_records WHERE trip_id=?',
+          variables: [Variable<int>(tripId)],
+        ).getSingle();
+        if (count.read<int>('n') >= 500) {
+          throw StateError('Limite de 500 registros por viagem');
+        }
+        await customStatement(
+          'INSERT INTO vault_records(trip_id,id,envelope) VALUES(?,?,?)',
+          [tripId, record.id, record.bytes],
+        );
       }
     });
   }
@@ -776,48 +798,105 @@ class LocalDatabase extends GeneratedDatabase
   @override
   Future<void> deleteReservation(int tripId, String id) async {
     await transaction(() async {
-      final changed = await customUpdate('DELETE FROM vault_records WHERE trip_id=? AND id=?', variables: [Variable<int>(tripId),Variable<String>(id)], updates: const {});
+      final changed = await customUpdate(
+        'DELETE FROM vault_records WHERE trip_id=? AND id=?',
+        variables: [Variable<int>(tripId), Variable<String>(id)],
+        updates: const {},
+      );
       if (changed != 1) throw StateError('Registro não encontrado');
-      await customStatement('DELETE FROM vault_attachments WHERE trip_id=? AND record_id=?', [tripId,id]);
+      await customStatement(
+        'DELETE FROM vault_attachments WHERE trip_id=? AND record_id=?',
+        [tripId, id],
+      );
     });
   }
 
   @override
-  Future<List<VaultAttachment>> listAttachments(int tripId, String recordId) async {
-    final rows = await customSelect('SELECT id,length(envelope) AS size FROM vault_attachments WHERE trip_id=? AND record_id=? ORDER BY id', variables: [Variable<int>(tripId), Variable<String>(recordId)]).get();
-    return [for (final row in rows) VaultAttachment(row.read<String>('id'), row.read<int>('size'))];
+  Future<List<VaultAttachment>> listAttachments(
+    int tripId,
+    String recordId,
+  ) async {
+    final rows = await customSelect(
+      'SELECT id,length(envelope) AS size FROM vault_attachments WHERE trip_id=? AND record_id=? ORDER BY id',
+      variables: [Variable<int>(tripId), Variable<String>(recordId)],
+    ).get();
+    return [
+      for (final row in rows)
+        VaultAttachment(row.read<String>('id'), row.read<int>('size')),
+    ];
   }
 
   @override
   Future<int> vaultUsage(int tripId) async {
-    final row = await customSelect('SELECT COALESCE(sum(length(envelope)),0) AS total FROM vault_attachments WHERE trip_id=?', variables: [Variable<int>(tripId)]).getSingle();
+    final row = await customSelect(
+      'SELECT COALESCE(sum(length(envelope)),0) AS total FROM vault_attachments WHERE trip_id=?',
+      variables: [Variable<int>(tripId)],
+    ).getSingle();
     return row.read<int>('total');
   }
 
   @override
-  Future<void> saveAttachment(int tripId, String recordId, VaultEnvelope attachment) async {
+  Future<void> saveAttachment(
+    int tripId,
+    String recordId,
+    VaultEnvelope attachment,
+  ) async {
     _checkEnvelope(attachment, documentLimit);
     await transaction(() async {
-      final parent = await customSelect('SELECT id FROM vault_records WHERE trip_id=? AND id=?', variables: [Variable<int>(tripId), Variable<String>(recordId)]).getSingleOrNull();
+      final parent = await customSelect(
+        'SELECT id FROM vault_records WHERE trip_id=? AND id=?',
+        variables: [Variable<int>(tripId), Variable<String>(recordId)],
+      ).getSingleOrNull();
       if (parent == null) throw StateError('Registro não encontrado');
       if (await vaultUsage(tripId) + attachment.bytes.length > vaultLimit) {
         throw StateError('Limite total de anexos excedido');
       }
-      final count = await customSelect('SELECT count(*) AS n FROM vault_attachments WHERE trip_id=? AND record_id=?', variables: [Variable<int>(tripId), Variable<String>(recordId)]).getSingle();
-      if (count.read<int>('n') >= 50) throw StateError('Limite de 50 anexos por registro');
-      await customStatement('INSERT INTO vault_attachments(trip_id,record_id,id,envelope) VALUES(?,?,?,?)', [tripId,recordId,attachment.id,attachment.bytes]);
+      final count = await customSelect(
+        'SELECT count(*) AS n FROM vault_attachments WHERE trip_id=? AND record_id=?',
+        variables: [Variable<int>(tripId), Variable<String>(recordId)],
+      ).getSingle();
+      if (count.read<int>('n') >= 50) {
+        throw StateError('Limite de 50 anexos por registro');
+      }
+      await customStatement(
+        'INSERT INTO vault_attachments(trip_id,record_id,id,envelope) VALUES(?,?,?,?)',
+        [tripId, recordId, attachment.id, attachment.bytes],
+      );
     });
   }
 
   @override
-  Future<Uint8List> readAttachment(int tripId, String recordId, String attachmentId) async {
-    final row = await customSelect('SELECT envelope FROM vault_attachments WHERE trip_id=? AND record_id=? AND id=?', variables: [Variable<int>(tripId),Variable<String>(recordId),Variable<String>(attachmentId)]).getSingle();
+  Future<Uint8List> readAttachment(
+    int tripId,
+    String recordId,
+    String attachmentId,
+  ) async {
+    final row = await customSelect(
+      'SELECT envelope FROM vault_attachments WHERE trip_id=? AND record_id=? AND id=?',
+      variables: [
+        Variable<int>(tripId),
+        Variable<String>(recordId),
+        Variable<String>(attachmentId),
+      ],
+    ).getSingle();
     return row.read<Uint8List>('envelope');
   }
 
   @override
-  Future<void> deleteAttachment(int tripId, String recordId, String attachmentId) async {
-    final changed = await customUpdate('DELETE FROM vault_attachments WHERE trip_id=? AND record_id=? AND id=?', variables: [Variable<int>(tripId),Variable<String>(recordId),Variable<String>(attachmentId)], updates: const {});
+  Future<void> deleteAttachment(
+    int tripId,
+    String recordId,
+    String attachmentId,
+  ) async {
+    final changed = await customUpdate(
+      'DELETE FROM vault_attachments WHERE trip_id=? AND record_id=? AND id=?',
+      variables: [
+        Variable<int>(tripId),
+        Variable<String>(recordId),
+        Variable<String>(attachmentId),
+      ],
+      updates: const {},
+    );
     if (changed != 1) throw StateError('Anexo não encontrado');
   }
 }

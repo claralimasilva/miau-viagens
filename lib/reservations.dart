@@ -37,9 +37,10 @@ enum ReservationStatus {
 
 String vaultId() {
   final random = Random.secure();
-  return List.generate(16, (_) => random.nextInt(256))
-      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-      .join();
+  return List.generate(
+    16,
+    (_) => random.nextInt(256),
+  ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
 }
 
 bool validVaultId(String id) => RegExp(r'^[a-f0-9]{32}$').hasMatch(id);
@@ -79,8 +80,10 @@ class Reservation {
     if (!validVaultId(id) || title.trim().isEmpty || title.length > 120) {
       return 'Informe um título válido de até 120 caracteres.';
     }
-    if (provider.length > 200 || code.length > 250 ||
-        contact.length > 250 || notes.length > 2000) {
+    if (provider.length > 200 ||
+        code.length > 250 ||
+        contact.length > 250 ||
+        notes.length > 2000) {
       return 'Revise o tamanho dos campos.';
     }
     for (final date in [start, end, expiry]) {
@@ -147,11 +150,27 @@ class VaultAttachment {
 
 abstract interface class ReservationStore {
   Future<List<VaultEnvelope>> listReservations(int tripId);
-  Future<void> saveReservation(int tripId, VaultEnvelope record, {required bool editing});
+  Future<void> saveReservation(
+    int tripId,
+    VaultEnvelope record, {
+    required bool editing,
+  });
   Future<void> deleteReservation(int tripId, String id);
   Future<List<VaultAttachment>> listAttachments(int tripId, String recordId);
   Future<int> vaultUsage(int tripId);
-  Future<void> saveAttachment(int tripId, String recordId, VaultEnvelope attachment);
-  Future<Uint8List> readAttachment(int tripId, String recordId, String attachmentId);
-  Future<void> deleteAttachment(int tripId, String recordId, String attachmentId);
+  Future<void> saveAttachment(
+    int tripId,
+    String recordId,
+    VaultEnvelope attachment,
+  );
+  Future<Uint8List> readAttachment(
+    int tripId,
+    String recordId,
+    String attachmentId,
+  );
+  Future<void> deleteAttachment(
+    int tripId,
+    String recordId,
+    String attachmentId,
+  );
 }
