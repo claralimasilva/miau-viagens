@@ -174,8 +174,13 @@ class _FinancePageState extends State<FinancePage> {
           ))
             _categorySummary(entries, category),
         const SizedBox(height: 12),
-        Text('Acertos entre pessoas', style: Theme.of(context).textTheme.titleMedium),
-        const Text('Considera apenas despesas já pagas e reembolsos registrados.'),
+        Text(
+          'Acertos entre pessoas',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const Text(
+          'Considera apenas despesas já pagas e reembolsos registrados.',
+        ),
         if (accounts.isEmpty) const Text('Nenhum saldo registrado.'),
         for (final account in accounts.entries)
           Padding(
@@ -213,7 +218,9 @@ class _FinancePageState extends State<FinancePage> {
       _month,
       for (final installment in installments) installment.date.substring(0, 7),
     }.toList()..sort();
-    final selected = installments.where((i) => i.date.startsWith(_month)).toList();
+    final selected = installments
+        .where((i) => i.date.startsWith(_month))
+        .toList();
     final total = selected.fold<int>(0, (sum, i) => sum + i.amount);
     final paid = selected.where((i) => i.paid).fold<int>(
       0,
@@ -241,7 +248,10 @@ class _FinancePageState extends State<FinancePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(i.entry.title, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    i.entry.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   Text(
                     '${formatDate(i.date)} · ${i.index + 1}/${i.entry.installments} '
                     '· ${money(i.amount, _currency)}',
@@ -330,7 +340,10 @@ class _FinancePageState extends State<FinancePage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(widget.trip.title, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              widget.trip.title,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 12),
             _select(
               'Moeda',
@@ -339,7 +352,9 @@ class _FinancePageState extends State<FinancePage> {
               (value) => value,
               (value) => setState(() => _currency = value),
             ),
-            const Text('Cada moeda tem seus próprios totais. Não há câmbio automático.'),
+            const Text(
+              'Cada moeda tem seus próprios totais. Não há câmbio automático.',
+            ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -356,7 +371,10 @@ class _FinancePageState extends State<FinancePage> {
             if (_loading) const LinearProgressIndicator(),
             if (_error != null) ...[
               Text(_error!),
-              OutlinedButton(onPressed: _load, child: const Text('Tentar novamente')),
+              OutlinedButton(
+                onPressed: _load,
+                child: const Text('Tentar novamente'),
+              ),
             ],
             if (_entries != null) ...[
               const SizedBox(height: 12),
@@ -710,7 +728,10 @@ class _FinanceEditorState extends State<FinanceEditor> {
                             _dirty = true;
                           }),
                   ),
-                const Text('Digite valores sem separador de milhares. Ex.: 125,50.'),
+                const Text(
+                  'Digite valores sem separador de milhares. Ex.: 125,50. '
+                  'Trocar a moeda não converte valores.',
+                ),
                 const SizedBox(height: 8),
                 _field(
                   _amount,
@@ -724,7 +745,11 @@ class _FinanceEditorState extends State<FinanceEditor> {
                   numeric: true,
                 ),
                 if (expense) ...[
-                  _field(_actual, 'Valor realizado/contratado (opcional)', numeric: true),
+                  _field(
+                    _actual,
+                    'Valor realizado/contratado (opcional)',
+                    numeric: true,
+                  ),
                   _field(_count, 'Número de parcelas', numeric: true),
                   _field(_paid, 'Parcelas pagas (em ordem)', numeric: true),
                 ],
@@ -766,8 +791,14 @@ class _FinanceEditorState extends State<FinanceEditor> {
                           }),
                   ),
                 if (expense) ...[
-                  Text('Divisão da despesa', style: Theme.of(context).textTheme.titleMedium),
-                  const Text('Marque quem participa. Pesos iguais dividem igualmente; peso 2 representa o dobro da cota de peso 1.'),
+                  Text(
+                    'Divisão da despesa',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Text(
+                    'Marque quem participa. Pesos iguais dividem igualmente; '
+                    'peso 2 representa o dobro da cota de peso 1.',
+                  ),
                   for (final person in widget.participants) ...[
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,

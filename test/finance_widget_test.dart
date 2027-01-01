@@ -75,7 +75,9 @@ void main() {
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(store.entries.single.amount, 10000);
-    expect(find.text('Previsto: BRL 100,00'), findsOneWidget);
+    final total = find.text('Previsto: BRL 100,00');
+    await tester.ensureVisible(total);
+    expect(total, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

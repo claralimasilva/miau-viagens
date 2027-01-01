@@ -329,8 +329,16 @@ Map<String, int> splitAmount(int amount, Map<String, int> weights) {
   return shares;
 }
 
+void _requireSameScope(Iterable<FinanceEntry> entries) {
+  if (entries.map((e) => e.currency).toSet().length > 1 ||
+      entries.map((e) => e.tripId).toSet().length > 1) {
+    throw ArgumentError('Calcule valores por viagem e moeda.');
+  }
+}
+
 class FinanceTotals {
   FinanceTotals(Iterable<FinanceEntry> entries) {
+    _requireSameScope(entries);
     for (final entry in entries) {
       if (entry.kind != FinanceKind.expense) continue;
       planned += entry.amount;
@@ -348,6 +356,7 @@ class FinanceTotals {
 /// Positive = should receive, negative = owes. Reimbursements settle balances
 /// and never enter the expense totals. Only actually paid installments count.
 Map<String, int> balances(Iterable<FinanceEntry> entries) {
+  _requireSameScope(entries);
   final result = <String, int>{};
   void add(String key, int value) {
     result.update(key, (old) => old + value, ifAbsent: () => value);
