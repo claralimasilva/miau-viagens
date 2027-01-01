@@ -1,9 +1,10 @@
 // Candidate for Supabase Edge deployment. Do not deploy until the ledger
 // migration, exact S3 IAM/prefix, dedicated OAuth client and gate are approved.
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
-import { S3Client, PutObjectCommand, GetObjectCommand } from "npm:@aws-sdk/client-s3@3.1200.0";
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, GetBucketVersioningCommand, ListObjectVersionsCommand, DeleteObjectCommand } from "npm:@aws-sdk/client-s3@3.1200.0";
 import jpeg from "npm:jpeg-js@0.4.4";
 import { createHandler, MAX_BYTES } from "./contract.mjs";
+import { sealAndErase, versionOk } from "./seal.mjs";
 const env = (key: string) => Deno.env.get(key) ?? "";
 const origin="https://gpdlrimrskohvgcanuod.supabase.co";
 const clientId=env("MIAU_VIAGENS_OAUTH_CLIENT_ID");
@@ -13,6 +14,7 @@ const configured=env("MIAU_VIAGENS_S3_ENABLED")==="true" &&
   env("SUPABASE_URL")===origin &&
   /^[a-f0-9-]{36}$/.test(clientId) &&
   /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) &&
+  bucket===env("MIAU_VIAGENS_S3_APPROVED_BUCKET") &&
   region==="us-east-2" &&
   !!env("SUPABASE_SERVICE_ROLE_KEY") &&
   !!env("MIAU_VIAGENS_AWS_ACCESS_KEY_ID") &&
@@ -56,8 +58,15 @@ if (!configured) {
     async reserve(owner:string,digest:string,bytes:number) {
       return rpc("viagens_cover_reserve",{p_owner:owner,p_digest:digest,p_bytes:bytes});
     },
-    async complete(owner:string,digest:string,bytes:number) {
-      if(await rpc("viagens_cover_complete",{p_owner:owner,p_digest:digest,p_bytes:bytes})!==true) throw Error("complete");
+    async complete(owner:string,digest:string,generation:string,bytes:number) {
+      if(await rpc("viagens_cover_complete",{p_owner:owner,p_digest:digest,p_gen:generation,p_bytes:bytes})!==true) throw Error("complete");
+    },
+    async beginRemove(owner:string,digest:string) {
+      const rows=await rpc("viagens_cover_begin_remove",{p_owner:owner,p_digest:digest});
+      return rows?.[0]??null;
+    },
+    async finishRemove(owner:string,digest:string,generation:string,version:string) {
+      if(await rpc("viagens_cover_finish_remove",{p_owner:owner,p_digest:digest,p_gen:generation,p_seal:version})!==true) throw Error("remove");
     },
     async list(owner:string) {
       return rpc("viagens_cover_list",{p_owner:owner});
@@ -67,10 +76,29 @@ if (!configured) {
       return rows?.[0]??null;
     },
   };
-  const keyOk=(key:string)=>/^miau-viagens\/covers-v1\/[0-9a-f-]{36}\/[a-f0-9]{64}\.jpg$/.test(key);
+  const keyOk=(key:string)=>/^miau-viagens\/covers-v1\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[a-f0-9]{64}\.jpg$/.test(key);
+  async function requireVersioning() {
+    const status=await s3.send(new GetBucketVersioningCommand({Bucket:bucket}),{abortSignal:AbortSignal.timeout(10000)});
+    if(status.Status!=="Enabled") throw Error("versioning required");
+  }
+  async function head(key:string) {
+    try {return await s3.send(new HeadObjectCommand({Bucket:bucket,Key:key}),{abortSignal:AbortSignal.timeout(10000)});}
+    catch(e) {
+      if((e as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode===404) return null;
+      throw e;
+    }
+  }
+  async function versions(key:string) {
+    const data=await s3.send(new ListObjectVersionsCommand({Bucket:bucket,Prefix:key,MaxKeys:32}),{abortSignal:AbortSignal.timeout(10000)});
+    if(data.IsTruncated) throw Error("version limit");
+    const entries=[...(data.Versions??[]),...(data.DeleteMarkers??[])].filter(x=>x.Key===key);
+    if(entries.some(x=>!versionOk(x.VersionId))) throw Error("invalid version");
+    return entries;
+  }
   const objects={
     async put(key:string,bytes:Uint8Array,digest:string) {
       if(!keyOk(key)||bytes.length>MAX_BYTES) throw Error("scope");
+      await requireVersioning();
       try {
         await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:bytes,
           ContentType:"image/jpeg",ContentLength:bytes.length,IfNoneMatch:"*",
@@ -92,7 +120,30 @@ if (!configured) {
       } } finally {await reader.cancel().catch(()=>{});}
       if(offset!==expected)throw Error("length");
       return bytes;
-    }
+    },
+    async sealAndErase(key:string) {
+      if(!keyOk(key))throw Error("scope");
+      const body={
+        Bucket:bucket,Key:key,Body:new Uint8Array(),ContentLength:0,
+        ContentType:"application/octet-stream",ServerSideEncryption:"AES256" as const,
+        CacheControl:"private, no-store",Metadata:{"viagens-seal":"1"},
+      };
+      return sealAndErase(key,{
+        requireVersioning,
+        head,
+        versions,
+        async putSealAbsent() {
+          await s3.send(new PutObjectCommand({...body,IfNoneMatch:"*"}),{abortSignal:AbortSignal.timeout(20000)});
+        },
+        async putSealMatch(_key:string,etag:string) {
+          await s3.send(new PutObjectCommand({...body,IfMatch:etag}),{abortSignal:AbortSignal.timeout(20000)});
+        },
+        async eraseVersion(_key:string,version:string) {
+          await s3.send(new DeleteObjectCommand({Bucket:bucket,Key:key,VersionId:version}),
+            {abortSignal:AbortSignal.timeout(10000)});
+        }
+      });
+    },
   };
   const decodeJpeg=(bytes:Uint8Array)=>{
     const image=jpeg.decode(bytes,{useTArray:true,maxResolutionInMP:2,maxMemoryUsageInMB:32,tolerantDecoding:false});

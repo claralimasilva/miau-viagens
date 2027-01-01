@@ -20,6 +20,13 @@ final _uuid = RegExp(
   r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$',
 );
 
+class CloudCoverRecord {
+  const CloudCoverRecord(this.digest, this.state);
+  final String digest;
+  final String state;
+  bool get ready => state == 'ready';
+}
+
 class CoverCloudFailure implements Exception {
   const CoverCloudFailure(this.message);
   final String message;
@@ -374,7 +381,7 @@ class CoverCloud extends ChangeNotifier {
     }
     message = 'Capa guardada na nuvem.';
   });
-  Future<List<String>> listCovers() => _run(() async {
+  Future<List<CloudCoverRecord>> listCovers() => _run(() async {
     final data = await _json(
       'GET',
       '/functions/v1/miau-viagens-covers',
@@ -388,9 +395,27 @@ class CoverCloud extends ChangeNotifier {
       for (final row in records)
         if (row is Map &&
             row['digest'] is String &&
-            _hex.hasMatch(row['digest']))
-          row['digest'] as String,
+            _hex.hasMatch(row['digest']) &&
+            const ['ready', 'pending', 'deleting'].contains(row['state']))
+          CloudCoverRecord(row['digest'] as String, row['state'] as String),
     ];
+  });
+  Future<void> removeCover(String digest) => _run(() async {
+    if (!_hex.hasMatch(digest)) throw StateError('Invalid cover');
+    final bytes = await _request(
+      'DELETE',
+      '/functions/v1/miau-viagens-covers',
+      query: {'sha256': digest},
+      token: await _access(),
+      max: 65536,
+    );
+    final result = jsonDecode(utf8.decode(bytes));
+    if (result is! Map ||
+        result['removed'] != true ||
+        result['sha256'] != digest) {
+      throw StateError('Removal incomplete');
+    }
+    message = 'Capa excluída da nuvem. Cópia local mantida.';
   });
   Future<Uint8List> getCover(String digest) => _run(() async {
     if (!_hex.hasMatch(digest)) throw StateError('Invalid cover');

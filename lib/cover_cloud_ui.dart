@@ -183,7 +183,7 @@ class _CloudCoverActionsState extends State<CloudCoverActions> {
                 ),
                 OutlinedButton(
                   onPressed: widget.disabled || cloud.busy ? null : _pick,
-                  child: const Text('Escolher capa da nuvem'),
+                  child: const Text('Capas da nuvem'),
                 ),
               ],
             ),
@@ -203,13 +203,14 @@ class _CoverGallery extends StatefulWidget {
   });
   final CoverCloud cloud;
   final String owner;
-  final List<String> items;
+  final List<CloudCoverRecord> items;
   @override
   State<_CoverGallery> createState() => _CoverGalleryState();
 }
 
 class _CoverGalleryState extends State<_CoverGallery> {
   // Fetch only on explicit tap; avoid requesting fifty files automatically.
+  late List<CloudCoverRecord> _items = List.of(widget.items);
   Uint8List? _preview;
   String? _selected;
   String? _error;
@@ -237,6 +238,59 @@ class _CoverGalleryState extends State<_CoverGallery> {
     }
   }
 
+  Future<void> _remove(CloudCoverRecord item) async {
+    if (_busy || widget.cloud.owner != widget.owner) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Excluir capa da nuvem?'),
+        content: const Text(
+          'A foto será removida do armazenamento da sua Conta Miau. As cópias que já estão neste celular serão mantidas.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Excluir da nuvem'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || widget.cloud.owner != widget.owner) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      if (_selected == item.digest) {
+        _preview = null;
+        _selected = null;
+      }
+    });
+    try {
+      await widget.cloud.removeCover(item.digest);
+      if (mounted) {
+        setState(() => _items.removeWhere((x) => x.digest == item.digest));
+      }
+    } on CoverCloudFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+      try {
+        final refreshed = await widget.cloud.listCovers();
+        if (mounted && widget.cloud.owner == widget.owner) {
+          setState(() => _items = refreshed);
+        }
+      } on CoverCloudFailure {
+        /* keep error visible */
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
@@ -249,10 +303,41 @@ class _CoverGalleryState extends State<_CoverGallery> {
         if (_busy) const LinearProgressIndicator(),
         if (_preview != null)
           Image.memory(_preview!, height: 140, fit: BoxFit.contain),
-        for (var i = 0; i < widget.items.length; i++)
-          OutlinedButton(
-            onPressed: _busy ? null : () => _load(widget.items[i]),
-            child: Text('Ver capa ${i + 1}'),
+        if (_items.isEmpty) const Text('Nenhuma capa na nuvem.'),
+        for (var i = 0; i < _items.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _items[i].ready
+                      ? 'Capa ${i + 1}'
+                      : _items[i].state == 'deleting'
+                      ? 'Exclusão pendente'
+                      : 'Envio pendente',
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_items[i].ready)
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => _load(_items[i].digest),
+                        child: const Text('Visualizar'),
+                      ),
+                    TextButton(
+                      onPressed: _busy ? null : () => _remove(_items[i]),
+                      child: Text(
+                        _items[i].state == 'deleting'
+                            ? 'Concluir exclusão'
+                            : 'Remover',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
       ],
     ),

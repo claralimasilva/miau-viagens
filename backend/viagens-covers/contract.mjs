@@ -9,9 +9,9 @@ const bytesResponse = bytes => new Response(bytes, {
   status:200, headers:{'content-type':'image/jpeg','content-length':String(bytes.length),'cache-control':'private, no-store','x-content-type-options':'nosniff'},
 });
 export const sha256 = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), x=>x.toString(16).padStart(2,'0')).join('');
-export function objectKey(owner, digest) {
-  if (!UUID.test(owner)||!HEX.test(digest)) throw Error('key');
-  return `miau-viagens/covers-v1/${owner}/${digest}.jpg`;
+export function objectKey(owner, digest, gen) {
+  if (!UUID.test(owner)||!HEX.test(digest)||!UUID.test(gen)) throw Error('key');
+  return `miau-viagens/covers-v1/${owner}/${gen}/${digest}.jpg`;
 }
 // Require the output of the native JPEG encoder: bound dimensions, reject
 // EXIF/XMP/IPTC/comment segments and non-JPEG before passing to the decoder.
@@ -69,18 +69,25 @@ export function createHandler({enabled,verifyCaller,ledger,objects,decodeJpeg}) 
     const url=new URL(req.url), digest=url.searchParams.get('sha256');
     if([...url.searchParams.keys()].some(k=>k!=='sha256')||url.searchParams.getAll('sha256').length>1) return json(400,{code:'invalid'});
     try {
-      if(!(await ledger.limit(owner,req.method==='GET'?'read':'write'))) return json(429,{code:'rate_limit'});
+      if(!(await ledger.limit(owner,req.method==='GET'?'read':req.method==='DELETE'?'delete':'write'))) return json(429,{code:'rate_limit'});
       if(req.method==='GET'&&digest===null) {
         return json(200,{covers:await ledger.list(owner)});
       }
       if(!digest||!HEX.test(digest)) return json(400,{code:'invalid'});
-      const key=objectKey(owner,digest);
       if(req.method==='GET'){
         const row=await ledger.read(owner,digest);
         if(!row||row.state!=='ready') return json(404,{code:'not_found'});
-        const bytes=await objects.read(key,row.bytes);
+        const bytes=await objects.read(objectKey(owner,digest,row.generation),row.bytes);
         if(!(bytes instanceof Uint8Array)||bytes.length!==row.bytes||await sha256(bytes)!==digest) return json(503,{code:'integrity'});
         return bytesResponse(bytes);
+      }
+      if(req.method==='DELETE') {
+        const row=await ledger.beginRemove(owner,digest);
+        if(!row) return json(404,{code:'not_found'});
+        const key=objectKey(owner,digest,row.generation);
+        const version=await objects.sealAndErase(key);
+        await ledger.finishRemove(owner,digest,row.generation,version);
+        return json(200,{removed:true,sha256:digest});
       }
       if(req.method!=='PUT') return json(405,{code:'method'});
       let bytes;
@@ -88,19 +95,20 @@ export function createHandler({enabled,verifyCaller,ledger,objects,decodeJpeg}) 
       if(await sha256(bytes)!==digest) return json(400,{code:'hash'});
       try {if(!await decodeJpeg(bytes))return json(400,{code:'invalid_image'});} catch(_){return json(400,{code:'invalid_image'});}
       const reservation=await ledger.reserve(owner,digest,bytes.length);
-      if(reservation==='quota') return json(409,{code:'quota'});
-      if(reservation==='rate_limit') return json(429,{code:'rate_limit'});
-      if(reservation==='ready') {
+      if(reservation.status==='quota') return json(409,{code:'quota'});
+      if(reservation.status==='rate_limit') return json(429,{code:'rate_limit'});
+      if(!UUID.test(reservation.generation??'')||(reservation.status!=='ready'&&reservation.status!=='pending')) return json(409,{code:'conflict'});
+      const key=objectKey(owner,digest,reservation.generation);
+      if(reservation.status==='ready') {
         const verified=await objects.read(key,bytes.length);
         if(verified.length!==bytes.length||await sha256(verified)!==digest) return json(503,{code:'integrity'});
         return json(200,{sha256:digest,bytes:bytes.length});
       }
-      if(reservation!=='pending') return json(409,{code:'conflict'});
       // conditional immutable write; retry after lost reply can only verify the same bytes
       await objects.put(key,bytes,digest);
       const checked=await objects.read(key,bytes.length);
       if(checked.length!==bytes.length||await sha256(checked)!==digest) return json(503,{code:'integrity'});
-      await ledger.complete(owner,digest,bytes.length);
+      await ledger.complete(owner,digest,reservation.generation,bytes.length);
       return json(200,{sha256:digest,bytes:bytes.length});
     } catch (_) {return json(503,{code:'temporary'});}
   };

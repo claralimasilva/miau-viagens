@@ -10,7 +10,7 @@
 - Arquivos locais SHA-256 permanecem offline; SQLite guarda referência/dados de viagem/rascunho. Rascunho salvo antes do seletor e recuperado ao reabrir o editor. Se Android encerrar durante seletor, reabrir o editor correspondente.
 
 ## Bloqueios para ativar — nuvem ainda não funcional
-1. Aprovar bucket/prefixo e limites; conferir Block Public Access, ownership, criptografia, versioning, IAM mínima restrita ao prefixo, nenhuma alteração em objetos existentes. Não criar recurso pago nem usar bucket de casamento.
+1. Bucket/prefixo e limites aprovados: [configuração IAM](SETUP.md). Conferir Block Public Access, ownership, criptografia, versioning, IAM mínima restrita ao prefixo, nenhuma alteração em objetos existentes. Não criar recurso pago nem usar bucket de casamento.
 2. Registrar cliente público OAuth dedicado, PKCE, retorno exato na Conta Miau e assetlinks para certificado permanente Viagens. Auditar políticas do projeto existente para que tokens deste cliente não alcancem dados de outros apps. Validar Google e revogação/sessão.
 3. Gerar e revisar migração do ledger via Supabase CLI, testar isolamento/quotas; aplicar produção somente com autorização específica. Edge candidato não promovido. Configurar credenciais restritas no servidor.
 4. Completar remoção explícita de foto na nuvem e reconciliação de pendências com cerca de escrita: não liberar quota ou apagar versões até comprovar ausência de upload tardio. Sem endpoint de remoção nesta candidata; ativação continua desligada. Testar IAM, quotas, retries, limpeza, revogação e duas contas sintéticas sem dados pessoais.
@@ -18,6 +18,6 @@
 6. Backup de todos os dados da viagem e compartilhamento entre viajantes seguem batches originais.
 
 ## Validação
-Contrato: node --test backend/viagens-covers/contract.test.mjs, JPEG sintético e adaptadores em memória. Ledger PG17 local descartável (reserva, conclusão, retry, limite, ACLs); não comprova IAM/rede/produção. Flutter 3.50.3 análise e 12 testes locais verdes; scaffold Android real gerado, sem compilar APK. EXIF via AndroidX 1.4.2 requer teste físico com oito orientações.
+Contrato: 13 testes aprovados via node --test backend/viagens-covers/*.test.mjs, JPEG sintético e adaptadores em memória. Ledger PG17 local descartável (reserva, conclusão, retry, limite, remoção idempotente, geração antiga não ressuscita, ACLs); não comprova IAM/rede/produção. Flutter 3.50.3 análise e 12 testes locais verdes; scaffold Android real gerado, sem compilar APK. EXIF via AndroidX 1.4.2 requer teste físico com oito orientações. Checagem Deno do adapter não concluída: dependências npm não resolveram no ambiente local. Validar o bundle antes do deploy. Nenhuma foto real enviada.
 
 Referências oficiais: [OAuth e RLS](https://supabase.com/docs/guides/auth/oauth-server/token-security), [Supabase Edge auth](https://supabase.com/docs/guides/functions/auth-headers), [S3 conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html), [ExifInterface](https://developer.android.com/jetpack/androidx/releases/exifinterface).

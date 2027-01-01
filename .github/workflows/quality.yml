@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check private cover storage contract
-        run: node --test backend/viagens-covers/contract.test.mjs
+        run: node --test backend/viagens-covers/*.test.mjs
   release:
     needs: [flutter, cover-contract]
     if: github.repository == 'claralimasilva/miau-viagens' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
