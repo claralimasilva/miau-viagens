@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'finance.dart';
@@ -587,7 +585,7 @@ class _FinanceEditorState extends State<FinanceEditor> {
     text: (widget.initial?.installments ?? 1).toString(),
   );
   late List<FinancePayment> _payments = List.of(widget.initial?.paymentHistory ?? const []);
-  late FxQuote? _quote = widget.initial == null ? widget.fx?.quote(_currency, widget.baseCurrency) : widget.initial!.quote;
+  late final FxQuote? _quote = widget.initial == null ? widget.fx?.quote(_currency, widget.baseCurrency) : widget.initial!.quote;
   late String _quoteTarget = _quote?.to ?? widget.baseCurrency;
   late final _rate = TextEditingController(text: _quote?.rate ?? '');
   late final _rateDate = TextEditingController(text: formatDate(_quote?.date ?? civilIso(DateTime.now())));
@@ -658,22 +656,24 @@ class _FinanceEditorState extends State<FinanceEditor> {
 
   void _changed() {
     if (_restoring || _draftFailed || _busy) return;
-    _dirty = true;
+    if (!_dirty) setState(() => _dirty = true);
     _queueDraft();
   }
 
   void _queueDraft() {
     final aux = _aux;
     if (aux == null || _restoring || _draftFailed || !_dirty) return;
-    final data = <String, Object?>{
-      'currency': _currency, 'category': _category, 'payer': _payer, 'recipient': _recipient,
-      'weights': Map.of(_weights), 'payments': _payments.map((p) => p.toJson()).toList(),
-      'quoteTarget': _quoteTarget, 'source': _rateSource, 'fields': _fields.map((f) => f.text).toList(),
-    };
+    final data = _draftData();
     _draftWrites = _draftWrites.then((_) => aux.saveFinanceAux(widget.tripId, _draftKey, data)).catchError((Object _) {
       if (mounted) setState(() => _error = 'Não foi possível salvar o rascunho. Salve o registro antes de sair.');
     });
   }
+
+  Map<String, Object?> _draftData() => {
+      'currency': _currency, 'category': _category, 'payer': _payer, 'recipient': _recipient,
+      'weights': Map.of(_weights), 'payments': _payments.map((p) => p.toJson()).toList(),
+      'quoteTarget': _quoteTarget, 'source': _rateSource, 'fields': _fields.map((f) => f.text).toList(),
+    };
 
   List<String> get _people => <String>{...widget.participants, _payer, _recipient, ..._weights.keys}.toList();
 
@@ -928,8 +928,10 @@ class _FinanceEditorState extends State<FinanceEditor> {
                       ? null
                       : (value) => setState(() {
                           _currency = value;
-                          _rateSource = 'manual';
-                          _rate.clear();
+                          final reference = widget.fx?.quote(value, _quoteTarget);
+                          _rateSource = reference?.source ?? 'manual';
+                          _rate.text = reference?.rate ?? '';
+                          if (reference != null) _rateDate.text = formatDate(reference.date);
                           _dirty = true;
                           _queueDraft();
                         }),
@@ -1065,6 +1067,17 @@ class _FinanceEditorState extends State<FinanceEditor> {
                       ),
                   ],
                 ],
+                if (_dirty && _aux != null && !_draftFailed)
+                  OutlinedButton(onPressed: _busy ? null : () async {
+                    setState(() => _busy = true);
+                    try {
+                      await _draftWrites;
+                      await _aux!.saveFinanceAux(widget.tripId, _draftKey, _draftData());
+                      if (mounted) _finish(null);
+                    } catch (_) {
+                      if (mounted) setState(() { _busy = false; _error = 'Não foi possível guardar o rascunho.'; });
+                    }
+                  }, child: const Text('Guardar rascunho e sair')),
                 if (_error != null)
                   Text(
                     _error!,

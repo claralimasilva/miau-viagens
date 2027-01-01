@@ -619,7 +619,9 @@ class LocalDatabase extends GeneratedDatabase
         final row = await customSelect(
           'SELECT last_insert_rowid() AS id',
         ).getSingle();
-        await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [entry.tripId, financeDraftKey(entry.kind, null)]);
+        if (entry.importKey == null) {
+          await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [entry.tripId, financeDraftKey(entry.kind, null)]);
+        }
         return entry.withId(row.read<int>('id'));
       }
       final changed = await customUpdate(

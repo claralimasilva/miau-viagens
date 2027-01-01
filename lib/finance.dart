@@ -39,7 +39,9 @@ class FxQuote {
     final parts = rateParts(rate)!;
     final numerator = BigInt.from(amount) * parts.$1 * BigInt.from(currencyScale(to));
     final denominator = parts.$2 * BigInt.from(currencyScale(from));
-    return ((numerator + denominator ~/ BigInt.two) ~/ denominator).toInt();
+    final result = (numerator + denominator ~/ BigInt.two) ~/ denominator;
+    if (result > BigInt.from(maxMoney)) throw RangeError('Conversão acima do limite');
+    return result.toInt();
   }
 
   Map<String, String> toJson() => {
@@ -285,8 +287,10 @@ class FinanceEntry {
         return 'Parcelas fora do intervalo de datas permitido.';
       }
     }
-    if (quote != null && (!quote!.valid || quote!.from != currency)) {
-      return 'Cotação inválida ou incompatível com a moeda.';
+    if (quote != null) {
+      if (!quote!.valid || quote!.from != currency) return 'Cotação inválida ou incompatível com a moeda.';
+      try { quote!.convert(amount); quote!.convert(actual ?? 0); }
+      on RangeError { return 'Valor convertido acima do limite.'; }
     }
     if (importKey != null && (kind != FinanceKind.expense || !RegExp(r'^[a-f0-9]{64}
         (date == null ||

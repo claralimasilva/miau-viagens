@@ -26,10 +26,12 @@ class FxTable {
     return FxTable(day[1]!, rates);
   }
 
-  factory FxTable.fromJson(Map<String, dynamic> json) => FxTable(
-    json['date'] as String,
-    Map<String, String>.from(json['rates'] as Map),
-  );
+  factory FxTable.fromJson(Map<String, dynamic> json) {
+    final date = json['date'] as String;
+    final rates = Map<String, String>.from(json['rates'] as Map);
+    if (parseCivilDate(date) == null || rates['EUR'] != '1' || rates.values.any((r) => rateParts(r) == null)) throw const FormatException('Cache de cotação inválido');
+    return FxTable(date, rates);
+  }
 
   Map<String, Object?> toJson() => {'date': date, 'rates': rates};
 

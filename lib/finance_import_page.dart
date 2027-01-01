@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
@@ -48,7 +49,7 @@ class _StatementImportPageState extends State<StatementImportPage> {
         _message = '${_items.length} despesas encontradas; ${preview.ignored} linhas/entradas ignoradas; ${_duplicates.length} possíveis duplicatas. Nenhuma importada automaticamente.';
       });
     } on FormatException catch (error) {
-      setState(() { _items.clear(); _selected.clear(); _message = error.message; });
+      setState(() { _items.clear(); _selected.clear(); _message = error.message.toString(); });
     }
   }
 
