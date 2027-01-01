@@ -92,6 +92,7 @@ class PackingItem {
     required this.traveler,
     required this.category,
     this.bag = BagKind.undecided,
+    this.bagId,
     this.quantity = 1,
     this.packed = 0,
     this.grams,
@@ -103,12 +104,14 @@ class PackingItem {
   final String traveler;
   final PackingCategory category;
   final BagKind bag;
+  final String? bagId;
   final int quantity;
   final int packed;
   final int? grams;
   final String notes;
 
-  String get dedupKey => '$traveler|${itemNameKey(name)}';
+  String get nameKey => '$traveler|${itemNameKey(name)}';
+  String get dedupKey => bagId == null ? nameKey : '$nameKey|bag:$bagId';
 
   PackingItem copyWith({int? packed}) => PackingItem(
     id: id,
@@ -116,6 +119,7 @@ class PackingItem {
     traveler: traveler,
     category: category,
     bag: bag,
+    bagId: bagId,
     quantity: quantity,
     packed: packed ?? this.packed,
     grams: grams,
@@ -128,6 +132,10 @@ class PackingItem {
         name.length > 120 ||
         !validTraveler(traveler)) {
       return 'Informe nome e viajante válidos.';
+    }
+    if (bagId != null &&
+        (!validPackingId(bagId!) || bag == BagKind.undecided)) {
+      return 'Escolha uma mala válida.';
     }
     if (quantity < 1 || quantity > 999 || packed < 0 || packed > quantity) {
       return 'A quantidade deve estar entre 1 e 999; confira os itens guardados.';
@@ -145,6 +153,7 @@ class PackingItem {
     'traveler': traveler,
     'category': category.name,
     'bag': bag.name,
+    if (bagId != null) 'bagId': bagId,
     'quantity': quantity,
     'packed': packed,
     'grams': grams,
@@ -157,6 +166,7 @@ class PackingItem {
     traveler: json['traveler'] as String,
     category: PackingCategory.values.byName(json['category'] as String),
     bag: BagKind.values.byName(json['bag'] as String),
+    bagId: json['bagId'] as String?,
     quantity: json['quantity'] as int,
     packed: json['packed'] as int,
     grams: json['grams'] as int?,
@@ -183,7 +193,8 @@ class PackingTemplate {
       (item) =>
           item.validate() != null ||
           item.traveler != packingSelf ||
-          item.packed != 0,
+          item.packed != 0 ||
+          item.bagId != null,
     )) {
       return 'O modelo contém itens inválidos.';
     }
@@ -200,17 +211,29 @@ class BagAllowance {
   const BagAllowance({
     required this.traveler,
     required this.bag,
+    this.id,
+    this.name = '',
     this.limitGrams,
     this.emptyGrams = 0,
   });
 
   final String traveler;
   final BagKind bag;
+  final String? id;
+  final String name;
+  String get label => id == null ? "Sem mala individual" : name;
+  bool matches(PackingItem item) =>
+      item.traveler == traveler && item.bag == bag && item.bagId == id;
   final int? limitGrams;
   final int emptyGrams;
 
   bool get valid =>
       validTraveler(traveler) &&
+      (id == null
+          ? name.isEmpty
+          : validPackingId(id!) &&
+                name.trim().isNotEmpty &&
+                name.length <= 80) &&
       bag != BagKind.undecided &&
       (limitGrams == null || (limitGrams! > 0 && limitGrams! <= 200000)) &&
       emptyGrams >= 0 &&
@@ -345,10 +368,19 @@ List<PackingItem> newPackingItems(
   Iterable<PackingItem> candidates,
 ) {
   final seen = existing.map((item) => item.dedupKey).toSet();
-  return [
-    for (final item in candidates)
-      if (seen.add(item.dedupKey)) item,
-  ];
+  final names = existing.map((item) => item.nameKey).toSet();
+  final result = <PackingItem>[];
+  for (final item in candidates) {
+    if (item.bagId == null && names.contains(item.nameKey)) continue;
+    if (!seen.add(item.dedupKey)) continue;
+    names.add(item.nameKey);
+    result.add(item);
+  }
+  return result;
+}
+
+abstract interface class PackingVolumeStore {
+  Future<void> deleteVolume(int tripId, String id);
 }
 
 abstract interface class PackingStore {

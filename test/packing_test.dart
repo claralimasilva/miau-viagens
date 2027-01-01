@@ -266,6 +266,136 @@ void main() {
   );
 
   test(
+    'duas malas do mesmo tipo têm tara, limite e itens independentes',
+    () async {
+      final db = LocalDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final trip = (await db.saveTrip(destination)).id!;
+      final other = (await db.saveTrip(destination)).id!;
+      final firstId = packingId(), secondId = packingId();
+      final first = BagAllowance(
+        id: firstId,
+        name: 'Azul',
+        traveler: packingSelf,
+        bag: BagKind.checked,
+        limitGrams: 23000,
+        emptyGrams: 2000,
+      );
+      final second = BagAllowance(
+        id: secondId,
+        name: 'Rosa',
+        traveler: packingSelf,
+        bag: BagKind.checked,
+        limitGrams: 10000,
+        emptyGrams: 1000,
+      );
+      await db.saveAllowance(trip, first);
+      await db.saveAllowance(trip, second);
+      PackingItem shirts(
+        String volume,
+        int grams, {
+        String traveler = packingSelf,
+      }) => PackingItem(
+        id: packingId(),
+        name: 'Camiseta',
+        traveler: traveler,
+        category: PackingCategory.clothing,
+        bag: BagKind.checked,
+        bagId: volume,
+        grams: grams,
+        quantity: 2,
+        packed: 1,
+      );
+      final a = shirts(firstId, 2000), b = shirts(secondId, 5000);
+      await db.savePacking(trip, a, editing: false);
+      await db.savePacking(trip, b, editing: false);
+      final items = await db.listPacking(trip);
+      expect(items.length, 2);
+      expect((await db.listAllowances(trip)).length, 2);
+      expect(
+        BagWeight(items.where(first.matches), allowance: first).planned,
+        6000,
+      );
+      expect(
+        BagWeight(items.where(second.matches), allowance: second).planned,
+        11000,
+      );
+      expect(
+        BagWeight(items.where(second.matches), allowance: second).exceeds,
+        isTrue,
+      );
+      expect(a.copyWith(packed: 2).bagId, firstId);
+      expect(PackingItem.fromJson(a.toJson()).bagId, firstId);
+      await expectLater(
+        db.savePacking(other, a, editing: false),
+        throwsStateError,
+      );
+      await expectLater(
+        db.savePacking(
+          trip,
+          shirts(firstId, 100, traveler: 'person:Ana'),
+          editing: false,
+        ),
+        throwsStateError,
+      );
+      await expectLater(db.deleteVolume(trip, firstId), throwsStateError);
+      await db.deletePacking(trip, a.id);
+      await db.deleteVolume(trip, firstId);
+      expect((await db.listAllowances(trip)).single.id, secondId);
+      expect((await db.listPacking(trip)).single.id, b.id);
+      await db.deleteTrip(trip);
+      expect(await db.listAllowances(trip), isEmpty);
+    },
+  );
+
+  test('migração v6 preserva o peso agregado e os itens anteriores', () async {
+    final directory = await Directory.systemTemp.createTemp('packing-v6');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/db.sqlite');
+    var db = LocalDatabase(NativeDatabase(file));
+    final trip = (await db.saveTrip(destination)).id!;
+    final old = item();
+    await db.savePacking(trip, old, editing: false);
+    await db.saveAllowance(
+      trip,
+      const BagAllowance(
+        traveler: packingSelf,
+        bag: BagKind.carryOn,
+        limitGrams: 10000,
+        emptyGrams: 1200,
+      ),
+    );
+    // Reconstruct the v6 schema exactly before reopening through the migration.
+    await db.customStatement('DROP TABLE packing_volumes');
+    await db.customStatement('PRAGMA user_version = 6');
+    await db.close();
+    db = LocalDatabase(NativeDatabase(file));
+    try {
+      final allowance = (await db.listAllowances(trip)).single;
+      final saved = (await db.listPacking(trip)).single;
+      expect(allowance.id, isNull);
+      expect(allowance.emptyGrams, 1200);
+      expect(saved.id, old.id);
+      expect(saved.bagId, isNull);
+      expect(BagWeight([saved], allowance: allowance).planned, 1650);
+      final id = packingId();
+      await db.saveAllowance(
+        trip,
+        BagAllowance(
+          id: id,
+          name: 'Nova',
+          traveler: packingSelf,
+          bag: BagKind.carryOn,
+          limitGrams: 5000,
+        ),
+      );
+      expect((await db.listAllowances(trip)).length, 2);
+    } finally {
+      await db.close();
+    }
+  });
+
+  test(
     'v5 preserva dados do cofre, finanças, roteiro, preferências e rascunho',
     () async {
       final directory = await Directory.systemTemp.createTemp('packing-v5');

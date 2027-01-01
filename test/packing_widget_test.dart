@@ -38,6 +38,12 @@ class MemoryPacking implements PackingStore {
       List.of(allowances);
   @override
   Future<void> saveAllowance(int tripId, BagAllowance allowance) async {
+    allowances.removeWhere(
+      (old) =>
+          old.id == allowance.id &&
+          (old.id != null ||
+              (old.bag == allowance.bag && old.traveler == allowance.traveler)),
+    );
     allowances.add(allowance);
   }
 
@@ -98,18 +104,30 @@ void main() {
       final increment = find.byTooltip('Guardar uma unidade');
       await tester.scrollUntilVisible(increment, 150);
       await tester.ensureVisible(increment);
-      await tester.tap(increment);
+      await tester.pumpAndSettle();
+      expect(increment.hitTestable(), findsOneWidget);
+      await tester.tap(increment.hitTestable());
       await tester.pumpAndSettle();
       expect(store.items.single.packed, 1);
       final suggestions = find.text('Sugestões inteligentes');
       await tester.scrollUntilVisible(suggestions, -150);
       await tester.ensureVisible(suggestions);
-      await tester.tap(suggestions);
+      await tester.pumpAndSettle();
+      expect(suggestions.hitTestable(), findsOneWidget);
+      await tester.tap(suggestions.hitTestable());
       await tester.pumpAndSettle();
       final generate = find.text('Gerar sugestões');
-      await tester.scrollUntilVisible(generate, 150);
+      await tester.scrollUntilVisible(
+        generate,
+        150,
+        scrollable: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
       await tester.ensureVisible(generate);
-      await tester.tap(generate);
+      await tester.pumpAndSettle();
+      expect(generate.hitTestable(), findsOneWidget);
+      await tester.tap(generate.hitTestable());
       await tester.pumpAndSettle();
       expect(store.items.length, 1);
       expect(find.textContaining('selecionados.'), findsWidgets);

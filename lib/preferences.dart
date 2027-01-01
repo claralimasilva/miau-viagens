@@ -9,6 +9,7 @@ import 'package:drift/drift.dart';
 import 'finance.dart';
 import 'itinerary.dart';
 import 'packing.dart';
+import 'packing_drafts.dart';
 import 'reservations.dart';
 import 'trips.dart';
 
@@ -45,7 +46,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v6 adds offline packing lists and reusable templates.
+/// Schema v7 adds individual luggage volumes without changing legacy weights.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -55,12 +56,14 @@ class LocalDatabase extends GeneratedDatabase
         FinanceStore,
         FinanceAuxStore,
         ReservationStore,
-        PackingStore {
+        PackingStore,
+        PackingVolumeStore,
+        PackingDraftStore {
   LocalDatabase(super.executor, {this.coverDirectory});
   final Directory? coverDirectory;
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -86,9 +89,10 @@ class LocalDatabase extends GeneratedDatabase
       await _createFinance();
       await _createVault();
       await _createPacking();
+      await _createPackingVolumes();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 6) {
+      if (from < 1 || from >= to || to != 7) {
         throw StateError('Migração não suportada: $from → $to');
       }
       await transaction(() async {
@@ -99,7 +103,8 @@ class LocalDatabase extends GeneratedDatabase
         if (from < 3) await _createActivities();
         if (from < 4) await _createFinance();
         if (from < 5) await _createVault();
-        await _createPacking();
+        if (from < 6) await _createPacking();
+        await _createPackingVolumes();
       });
     },
   );
@@ -252,6 +257,67 @@ class LocalDatabase extends GeneratedDatabase
     await _cleanCover(old);
   }
 
+  int? _packingDraftTrip(String key) {
+    if (key.length > 512 || !key.startsWith('packing:')) {
+      throw ArgumentError('Rascunho de bagagem inválido');
+    }
+    final match = RegExp(r'^packing:trip:([1-9][0-9]*)/[^/]').firstMatch(key);
+    if (match != null) return int.parse(match[1]!);
+    if (!RegExp(r'^packing:template:(new|[a-f0-9]{32})(/|$)').hasMatch(key)) {
+      throw ArgumentError('Escopo de rascunho inválido');
+    }
+    return null;
+  }
+
+  @override
+  Future<Map<String, dynamic>?> loadPackingDraft(String key) async {
+    final tripId = _packingDraftTrip(key);
+    if (tripId != null) await _requirePackingTrip(tripId);
+    final row = await customSelect(
+      'SELECT fields FROM trip_drafts WHERE draft_key=?',
+      variables: [Variable<String>(key)],
+    ).getSingleOrNull();
+    if (row == null) return null;
+    final payload = row.read<String>('fields');
+    if (payload.length > 2 * 1024 * 1024) {
+      throw StateError('Rascunho muito grande');
+    }
+    return Map<String, dynamic>.from(jsonDecode(payload) as Map);
+  }
+
+  @override
+  Future<void> savePackingDraft(String key, Map<String, dynamic> fields) async {
+    final tripId = _packingDraftTrip(key);
+    final payload = jsonEncode(fields);
+    if (payload.length > 2 * 1024 * 1024) {
+      throw StateError('Rascunho muito grande');
+    }
+    await transaction(() async {
+      if (tripId != null) await _requirePackingTrip(tripId);
+      await customStatement(
+        'INSERT INTO trip_drafts(draft_key,fields,cover_digest) VALUES(?,?,NULL) '
+        'ON CONFLICT(draft_key) DO UPDATE SET fields=excluded.fields',
+        [key, payload],
+      );
+    });
+  }
+
+  Future<void> _removePackingDraftTree(String key) => customStatement(
+    'DELETE FROM trip_drafts WHERE draft_key=? OR substr(draft_key,1,?)=?',
+    [key, key.length + 1, '$key/'],
+  );
+
+  @override
+  Future<R> finishPackingDraft<R>(String key, Future<R> Function() save) async {
+    final tripId = _packingDraftTrip(key);
+    return transaction(() async {
+      if (tripId != null) await _requirePackingTrip(tripId);
+      final result = await save();
+      await _removePackingDraftTree(key);
+      return result;
+    });
+  }
+
   @override
   Future<Preferences> load() async {
     final row = await customSelect(
@@ -385,6 +451,7 @@ class LocalDatabase extends GeneratedDatabase
       await customStatement('DELETE FROM trip_drafts WHERE draft_key=?', [
         _draftKey(id),
       ]);
+      await _removePackingDraftTree('packing:trip:$id');
       await customStatement(
         'DELETE FROM itinerary_activities WHERE trip_id=?',
         [id],
@@ -398,6 +465,9 @@ class LocalDatabase extends GeneratedDatabase
       ]);
       await customStatement('DELETE FROM vault_records WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM packing_items WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM packing_volumes WHERE trip_id=?', [
+        id,
+      ]);
       await customStatement('DELETE FROM packing_allowances WHERE trip_id=?', [
         id,
       ]);
@@ -938,6 +1008,49 @@ class LocalDatabase extends GeneratedDatabase
     ''');
   }
 
+  Future<void> _createPackingVolumes() => customStatement("""
+    CREATE TABLE packing_volumes (
+      trip_id INTEGER NOT NULL,
+      id TEXT NOT NULL,
+      traveler TEXT NOT NULL,
+      bag TEXT NOT NULL,
+      name TEXT NOT NULL,
+      limit_grams INTEGER,
+      empty_grams INTEGER NOT NULL,
+      PRIMARY KEY (trip_id,id)
+    )
+  """);
+
+  Future<void> _requireVolume(int tripId, PackingItem item) async {
+    if (item.bagId == null) return;
+    final row = await customSelect(
+      'SELECT id FROM packing_volumes WHERE trip_id=? AND id=? AND traveler=? AND bag=?',
+      variables: [
+        Variable<int>(tripId),
+        Variable<String>(item.bagId!),
+        Variable<String>(item.traveler),
+        Variable<String>(item.bag.name),
+      ],
+    ).getSingleOrNull();
+    if (row == null) throw StateError('Mala não encontrada neste viajante');
+  }
+
+  @override
+  Future<void> deleteVolume(int tripId, String id) async {
+    await transaction(() async {
+      if ((await listPacking(tripId)).any((i) => i.bagId == id)) {
+        throw StateError('Retire os itens desta mala antes de excluir');
+      }
+      final changed = await customUpdate(
+        'DELETE FROM packing_volumes WHERE trip_id=? AND id=?',
+        variables: [Variable<int>(tripId), Variable<String>(id)],
+        updates: const {},
+      );
+      if (changed != 1) throw StateError('Mala não encontrada');
+      await _removePackingDraftTree(packingTripDraftKey(tripId, 'volume/$id'));
+    });
+  }
+
   Future<void> _requirePackingTrip(int tripId) async {
     final row = await customSelect(
       'SELECT id FROM trips WHERE id=?',
@@ -972,6 +1085,7 @@ class LocalDatabase extends GeneratedDatabase
     if (error != null) throw ArgumentError(error);
     await transaction(() async {
       await _requirePackingTrip(tripId);
+      await _requireVolume(tripId, item);
       final payload = jsonEncode(item.toJson());
       if (editing) {
         final changed = await customUpdate(
@@ -1012,6 +1126,7 @@ class LocalDatabase extends GeneratedDatabase
         throw StateError('Limite de itens');
       }
       for (final item in additions) {
+        await _requireVolume(tripId, item);
         await customStatement(
           'INSERT INTO packing_items(trip_id,id,name_key,payload) VALUES(?,?,?,?)',
           [tripId, item.id, item.dedupKey, jsonEncode(item.toJson())],
@@ -1034,12 +1149,15 @@ class LocalDatabase extends GeneratedDatabase
   @override
   Future<List<BagAllowance>> listAllowances(int tripId) async {
     final rows = await customSelect(
-      'SELECT * FROM packing_allowances WHERE trip_id=? ORDER BY traveler,bag',
-      variables: [Variable<int>(tripId)],
+      "SELECT NULL AS id, '' AS name, traveler, bag, limit_grams, empty_grams FROM packing_allowances WHERE trip_id=? "
+      'UNION ALL SELECT id,name,traveler,bag,limit_grams,empty_grams FROM packing_volumes WHERE trip_id=? ORDER BY traveler,bag,name',
+      variables: [Variable<int>(tripId), Variable<int>(tripId)],
     ).get();
     return [
       for (final row in rows)
         BagAllowance(
+          id: row.readNullable<String>('id'),
+          name: row.read<String>('name'),
           traveler: row.read<String>('traveler'),
           bag: BagKind.values.byName(row.read<String>('bag')),
           limitGrams: row.readNullable<int>('limit_grams'),
@@ -1053,6 +1171,47 @@ class LocalDatabase extends GeneratedDatabase
     if (!allowance.valid) throw ArgumentError('Limite ou peso inválido');
     await transaction(() async {
       await _requirePackingTrip(tripId);
+      if (allowance.id != null) {
+        final old = await customSelect(
+          'SELECT traveler,bag FROM packing_volumes WHERE trip_id=? AND id=?',
+          variables: [Variable<int>(tripId), Variable<String>(allowance.id!)],
+        ).getSingleOrNull();
+        if (old != null &&
+            (old.read<String>('traveler') != allowance.traveler ||
+                old.read<String>('bag') != allowance.bag.name)) {
+          throw StateError('Não é possível mudar o viajante ou tipo da mala');
+        }
+        final volumes = await listAllowances(tripId);
+        if (volumes.any(
+          (a) =>
+              a.id != null &&
+              a.id != allowance.id &&
+              a.traveler == allowance.traveler &&
+              a.bag == allowance.bag &&
+              itemNameKey(a.name) == itemNameKey(allowance.name),
+        )) {
+          throw ArgumentError(
+            'Já existe uma mala com esse nome neste tipo e viajante.',
+          );
+        }
+        if (old == null && volumes.where((a) => a.id != null).length >= 100) {
+          throw StateError('Limite de 100 malas');
+        }
+        await customStatement(
+          'INSERT INTO packing_volumes(trip_id,id,traveler,bag,name,limit_grams,empty_grams) VALUES(?,?,?,?,?,?,?) '
+          'ON CONFLICT(trip_id,id) DO UPDATE SET name=excluded.name,limit_grams=excluded.limit_grams,empty_grams=excluded.empty_grams',
+          [
+            tripId,
+            allowance.id,
+            allowance.traveler,
+            allowance.bag.name,
+            allowance.name.trim(),
+            allowance.limitGrams,
+            allowance.emptyGrams,
+          ],
+        );
+        return;
+      }
       await customStatement(
         'INSERT INTO packing_allowances(trip_id,traveler,bag,limit_grams,empty_grams) VALUES(?,?,?,?,?) '
         'ON CONFLICT(trip_id,traveler,bag) DO UPDATE SET limit_grams=excluded.limit_grams,empty_grams=excluded.empty_grams',
@@ -1133,11 +1292,19 @@ class LocalDatabase extends GeneratedDatabase
 
   @override
   Future<void> deletePackingTemplate(String id) async {
-    final changed = await customUpdate(
-      'DELETE FROM packing_templates WHERE id=?',
-      variables: [Variable<String>(id)],
-      updates: const {},
-    );
-    if (changed != 1) throw StateError('Modelo não encontrado');
+    await transaction(() async {
+      final changed = await customUpdate(
+        'DELETE FROM packing_templates WHERE id=?',
+        variables: [Variable<String>(id)],
+        updates: const {},
+      );
+      if (changed != 1) throw StateError('Modelo não encontrado');
+      await _removePackingDraftTree(packingTemplateDraftKey(id));
+      // Applying a deleted template is no longer reachable by the user.
+      await customStatement(
+        "DELETE FROM trip_drafts WHERE draft_key LIKE 'packing:trip:%/apply/' || ? || '/%'",
+        [id],
+      );
+    });
   }
 }
