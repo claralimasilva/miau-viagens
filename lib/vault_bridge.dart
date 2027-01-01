@@ -15,7 +15,15 @@ abstract interface class VaultBridge {
   Future<Uint8List> seal(String scope, Uint8List bytes);
   Future<Uint8List> open(String scope, Uint8List bytes);
   Future<Uint8List?> pick();
-  Future<VaultPreview> preview(String scope, Uint8List bytes, int page);
+  Future<Uint8List> importUrl(String url, int maxBytes);
+  Future<Uint8List> generateQr(String text, int maxBytes);
+  Future<String?> scanQr();
+  Future<VaultPreview> preview(
+    String scope,
+    Uint8List bytes,
+    int page, {
+    String? password,
+  });
 }
 
 class AndroidVaultBridge implements VaultBridge {
@@ -46,11 +54,34 @@ class AndroidVaultBridge implements VaultBridge {
   Future<Uint8List?> pick() => _channel.invokeMethod<Uint8List>('pick');
 
   @override
-  Future<VaultPreview> preview(String scope, Uint8List bytes, int page) async {
+  Future<Uint8List> importUrl(String url, int maxBytes) async =>
+      (await _channel.invokeMethod<Uint8List>('importUrl', {
+        'text': url,
+        'maxBytes': maxBytes,
+      }))!;
+
+  @override
+  Future<Uint8List> generateQr(String text, int maxBytes) async =>
+      (await _channel.invokeMethod<Uint8List>('generateQr', {
+        'text': text,
+        'maxBytes': maxBytes,
+      }))!;
+
+  @override
+  Future<String?> scanQr() => _channel.invokeMethod<String>('scanQr');
+
+  @override
+  Future<VaultPreview> preview(
+    String scope,
+    Uint8List bytes,
+    int page, {
+    String? password,
+  }) async {
     final result = (await _channel.invokeMapMethod<String, Object>('preview', {
       'scope': scope,
       'bytes': bytes,
       'page': page,
+      if (password != null) 'password': password,
     }))!;
     return VaultPreview(result['image'] as Uint8List, result['pages'] as int);
   }

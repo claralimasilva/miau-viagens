@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
+import android.graphics.pdf.LoadParams;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Build;
@@ -22,6 +23,8 @@ import android.system.OsConstants;
 import android.view.WindowManager;
 
 import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
+import androidx.exifinterface.media.ExifInterface;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +53,7 @@ public final class VaultBridge {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private MethodChannel.Result authPending;
     private MethodChannel.Result pickPending;
+    private MethodChannel.Result scanPending;
     private CancellationSignal cancellation;
     private volatile boolean secure = false;
     private volatile long deadline = 0;
@@ -82,6 +86,13 @@ public final class VaultBridge {
                         case "pick":
                             pick(result);
                             break;
+                        case "scanQr":
+                            scanQr(result);
+                            break;
+                        case "generateQr":
+                        case "importUrl":
+                            prepareAttachment(call.method, call.argument("text"), call.argument("maxBytes"), result);
+                            break;
                         case "seal":
                         case "open":
                         case "preview":
@@ -92,6 +103,7 @@ public final class VaultBridge {
                             final String scope = call.argument("scope");
                             final byte[] bytes = call.argument("bytes");
                             final Integer page = call.argument("page");
+                            final String password = call.argument("password");
                             if (scope == null || !scope.matches("(reservation|attachment):[1-9][0-9]{0,18}:[a-f0-9]{32}(:[a-f0-9]{32})?") ||
                                 bytes == null || bytes.length == 0 || bytes.length > MAX + OVERHEAD) {
                                 result.error("invalid", "Conteúdo inválido", null);
@@ -101,6 +113,7 @@ public final class VaultBridge {
                             final String operation = call.method;
                             worker.execute(() -> {
                                 Object output = null;
+                                String errorCode = "vault";
                                 try {
                                     if (authorized() && token == generation) {
                                         if ("seal".equals(operation)) {
@@ -118,18 +131,21 @@ public final class VaultBridge {
                                             }
                                             byte[] plain = open(scope, bytes);
                                             try {
-                                                output = render(plain, page);
+                                                output = render(plain, page, password);
                                             } finally {
                                                 Arrays.fill(plain, (byte) 0);
                                             }
                                         }
                                     }
+                                } catch (PdfPasswordException required) {
+                                    errorCode = required.code;
                                 } catch (Exception | OutOfMemoryError ignored) {
                                     // Never log decrypted content, ciphertext, paths or key details.
                                 } finally {
                                     Arrays.fill(bytes, (byte) 0);
                                 }
                                 final Object value = output;
+                                final String failure = errorCode;
                                 activity.runOnUiThread(() -> {
                                     if (value == null || token != generation || !authorized()) {
                                         if (value instanceof byte[]) Arrays.fill((byte[]) value, (byte) 0);
@@ -137,7 +153,7 @@ public final class VaultBridge {
                                             Object image = ((Map<?, ?>) value).get("image");
                                             if (image instanceof byte[]) Arrays.fill((byte[]) image, (byte) 0);
                                         }
-                                        result.error("vault", "Cofre bloqueado ou arquivo inválido", null);
+                                        result.error(token == generation && authorized() ? failure : "locked", "Não foi possível abrir o conteúdo protegido", null);
                                     } else {
                                         result.success(value);
                                     }
@@ -203,7 +219,7 @@ public final class VaultBridge {
     }
 
     private void unlock(boolean hasRecords, MethodChannel.Result result) {
-        if (!secure || authPending != null || pickPending != null) {
+        if (!secure || authPending != null || pickPending != null || scanPending != null) {
             result.success(false);
             return;
         }
@@ -288,7 +304,7 @@ public final class VaultBridge {
     }
 
     private void pick(MethodChannel.Result result) {
-        if (!secure || pickPending != null || authPending != null) {
+        if (!secure || pickPending != null || authPending != null || scanPending != null) {
             result.error("busy", "Seletor indisponível", null);
             return;
         }
@@ -310,6 +326,18 @@ public final class VaultBridge {
     public boolean onActivityResult(int request, int resultCode, Intent data) {
         if (request == AUTH) {
             finishAuth(resultCode == Activity.RESULT_OK);
+            return true;
+        }
+        if (request == VaultQr.SCAN_REQUEST) {
+            final MethodChannel.Result result = scanPending;
+            scanPending = null;
+            if (result != null) {
+                try {
+                    result.success(secure ? VaultQr.readScanResult(request, resultCode, data) : null);
+                } catch (Exception ignored) {
+                    result.error("qr", "QR inválido ou muito longo", null);
+                }
+            }
             return true;
         }
         if (request != PICK) return false;
@@ -334,15 +362,7 @@ public final class VaultBridge {
                         if (buffer.size() + n > MAX - 1) throw new IllegalArgumentException();
                         buffer.write(chunk, 0, n);
                     }
-                    byte[] bytes = buffer.toByteArray();
-                    byte type = detect(bytes);
-                    packed = new byte[bytes.length + 1];
-                    packed[0] = type;
-                    System.arraycopy(bytes, 0, packed, 1, bytes.length);
-                    Arrays.fill(bytes, (byte) 0);
-                    // Verify the file can actually be opened before returning it.
-                    Map<String, Object> validation = render(packed, 0);
-                    Arrays.fill((byte[]) validation.get("image"), (byte) 0);
+                    packed = packAndValidate(buffer.toByteArray(), MAX);
                 }
             } catch (Exception | OutOfMemoryError ignored) {
                 if (packed != null) Arrays.fill(packed, (byte) 0);
@@ -353,11 +373,78 @@ public final class VaultBridge {
                 pickPending = null;
                 if (value == null || !secure) {
                     if (value != null) Arrays.fill(value, (byte) 0);
-                    result.error("file", "Arquivo inválido, protegido por senha ou acima do limite", null);
+                    result.error("file", "Arquivo inválido ou acima do limite", null);
                 } else result.success(value);
             });
         });
         return true;
+    }
+
+    private void scanQr(MethodChannel.Result result) {
+        if (!secure || scanPending != null || pickPending != null || authPending != null) {
+            result.error("busy", "Leitor QR indisponível", null);
+            return;
+        }
+        lock();
+        scanPending = result;
+        try {
+            VaultQr.startScan(activity);
+        } catch (Exception ignored) {
+            scanPending = null;
+            result.error("qr", "Câmera indisponível", null);
+        }
+    }
+
+    private void prepareAttachment(String operation, String text, Integer maxBytes, MethodChannel.Result result) {
+        if (!authorized() || text == null || maxBytes == null || maxBytes < 9 || maxBytes > MAX) {
+            result.error("invalid", "Cofre bloqueado ou espaço insuficiente", null);
+            return;
+        }
+        final long token = generation;
+        worker.execute(() -> {
+            byte[] packed = null;
+            try {
+                if (authorized() && token == generation) {
+                    byte[] raw = "generateQr".equals(operation)
+                        ? VaultQr.generate(text) : VaultUrlImport.download(text, maxBytes - 1);
+                    packed = packAndValidate(raw, maxBytes);
+                }
+            } catch (Exception | OutOfMemoryError ignored) {
+                // No sensitive content or URL in logs.
+            }
+            final byte[] value = packed;
+            activity.runOnUiThread(() -> {
+                if (value == null || !authorized() || token != generation) {
+                    if (value != null) Arrays.fill(value, (byte) 0);
+                    result.error("file", "Arquivo, link ou QR inválido, ou sessão expirada", null);
+                } else result.success(value);
+            });
+        });
+    }
+
+    private byte[] packAndValidate(byte[] raw, int maximum) throws Exception {
+        byte[] packed = null;
+        boolean success = false;
+        try {
+            if (raw.length < 8 || raw.length + 1 > maximum) throw new IllegalArgumentException();
+            packed = new byte[raw.length + 1];
+            packed[0] = detect(raw);
+            System.arraycopy(raw, 0, packed, 1, raw.length);
+            try {
+                Map<String, Object> validation = render(packed, 0);
+                Arrays.fill((byte[]) validation.get("image"), (byte) 0);
+            } catch (PdfPasswordException protectedPdf) {
+                // Retain the original encrypted PDF; ask for its password only when viewing.
+                if (packed[0] != 1 || !(
+                    "pdf_password_required".equals(protectedPdf.code) ||
+                    "pdf_password_unsupported".equals(protectedPdf.code))) throw protectedPdf;
+            }
+            success = true;
+            return packed;
+        } finally {
+            Arrays.fill(raw, (byte) 0);
+            if (!success && packed != null) Arrays.fill(packed, (byte) 0);
+        }
     }
 
     private static byte detect(byte[] bytes) {
@@ -368,8 +455,42 @@ public final class VaultBridge {
         throw new IllegalArgumentException();
     }
 
+    /** Only platform PDF password/security failures use these codes. Never expose the exception text. */
+    private static final class PdfPasswordException extends Exception {
+        final String code;
+        PdfPasswordException(String code) { this.code = code; }
+    }
+
+    // Isolate newer Android references so the legacy renderer works on older devices.
+    @android.annotation.TargetApi(35)
+    private static final class Api35Pdf {
+        static PdfRenderer open(ParcelFileDescriptor fd, String password) throws java.io.IOException {
+            LoadParams.Builder params = new LoadParams.Builder();
+            if (password != null) params.setPassword(password);
+            return new PdfRenderer(fd, params.build());
+        }
+    }
+
+    private static PdfRenderer openPdf(ParcelFileDescriptor fd, String password) throws Exception {
+        try {
+            if (Build.VERSION.SDK_INT >= 35) return Api35Pdf.open(fd, password);
+            if (password != null) throw new PdfPasswordException("pdf_password_unsupported");
+            return new PdfRenderer(fd);
+        } catch (SecurityException ignored) {
+            // Android cannot distinguish a wrong password from an unsupported security scheme.
+            throw new PdfPasswordException(Build.VERSION.SDK_INT < 35
+                ? "pdf_password_unsupported"
+                : password == null ? "pdf_password_required" : "pdf_password_rejected");
+        }
+    }
+
     private Map<String, Object> render(byte[] packed, int pageIndex) throws Exception {
-        if (packed.length < 9 || packed.length > MAX) throw new IllegalArgumentException();
+        return render(packed, pageIndex, null);
+    }
+
+    private Map<String, Object> render(byte[] packed, int pageIndex, String password) throws Exception {
+        if (packed.length < 9 || packed.length > MAX || pageIndex < 0 ||
+            (password != null && (packed[0] != 1 || password.length() > 1024))) throw new IllegalArgumentException();
         Bitmap bitmap = null;
         int pages = 1;
         try {
@@ -387,7 +508,7 @@ public final class VaultBridge {
                         written += count;
                     }
                     Os.lseek(fd.getFileDescriptor(), 0, OsConstants.SEEK_SET);
-                    try (PdfRenderer renderer = new PdfRenderer(fd)) {
+                    try (PdfRenderer renderer = openPdf(fd, password)) {
                         fd = null; // Renderer owns the descriptor.
                         pages = renderer.getPageCount();
                         if (pages < 1 || pages > 1000 || pageIndex >= pages) throw new IllegalArgumentException();
@@ -416,6 +537,21 @@ public final class VaultBridge {
                 while (Math.max(bounds.outWidth, bounds.outHeight) / opts.inSampleSize > 1800) opts.inSampleSize *= 2;
                 bitmap = BitmapFactory.decodeByteArray(packed, 1, packed.length - 1, opts);
                 if (bitmap == null) throw new IllegalArgumentException();
+                {
+                    // The orientation is applied to the bounded preview, not to the saved original.
+                    // AndroidX defines flip-first-then-rotate for all eight EXIF orientations.
+                    ExifInterface exif = new ExifInterface(new ByteArrayInputStream(packed, 1, packed.length - 1));
+                    Matrix matrix = new Matrix();
+                    if (exif.isFlipped()) matrix.postScale(-1f, 1f);
+                    if (exif.getRotationDegrees() != 0) matrix.postRotate(exif.getRotationDegrees());
+                    if (!matrix.isIdentity()) {
+                        Bitmap oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+                        if (oriented != bitmap) {
+                            bitmap.recycle();
+                            bitmap = oriented;
+                        }
+                    }
+                }
             } else throw new IllegalArgumentException();
             try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) || out.size() > MAX) throw new IllegalArgumentException();

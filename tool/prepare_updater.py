@@ -18,10 +18,14 @@ if "android.permission.INTERNET" not in text:
     permissions += '    <uses-permission android:name="android.permission.INTERNET" />\n'
 permissions += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
 permissions += '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n'
+permissions += '    <uses-permission android:name="android.permission.CAMERA" />\n'
+permissions += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
 # Keep the generated Flutter metadata/theme, icon references and activity configuration.
 assert text.count("<application") == 1
 text = text.replace("<application", permissions + "    <application", 1)
 provider = """
+        <activity android:name=".VaultQrCaptureActivity"
+            android:exported="false" android:theme="@style/zxing_CaptureTheme" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"
@@ -135,7 +139,12 @@ java_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "ApkUpdater.java", java_dir / "ApkUpdater.java")
 shutil.copy2(root / "android-overlay/covers/CoverPicker.java", java_dir / "CoverPicker.java")
 shutil.copy2(root / "android-overlay/finance/StatementPicker.java", java_dir / "StatementPicker.java")
-shutil.copy2(root / "android-overlay/vault/VaultBridge.java", java_dir / "VaultBridge.java")
+for name in ("VaultBridge.java", "VaultQr.java", "VaultQrCaptureActivity.java", "VaultUrlImport.java"):
+    shutil.copy2(root / "android-overlay/vault" / name, java_dir / name)
+test_dir = app / "src/test/java/br/com/miau/viagens"
+test_dir.mkdir(parents=True, exist_ok=True)
+for test_name in ("VaultUrlImportTest.java", "VaultQrTest.java"):
+    shutil.copy2(root / "android-overlay/vault-tests" / test_name, test_dir / test_name)
 xml_dir = main / "res/xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_paths.xml")
@@ -143,7 +152,7 @@ shutil.copy2(root / "android-overlay/vault/viagens_data_extraction.xml", xml_dir
 
 gradle = app / "build.gradle.kts"
 gradle_text = gradle.read_text()
-dependency = 'implementation("androidx.core:core:1.15.0")\n    implementation("androidx.exifinterface:exifinterface:1.4.2")'
+dependency = 'implementation("androidx.core:core:1.15.0")\n    implementation("androidx.exifinterface:exifinterface:1.4.2")\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    testImplementation("junit:junit:4.13.2")'
 assert dependency not in gradle_text
 if re.search(r"(?m)^dependencies\s*\{", gradle_text):
     gradle_text = re.sub(

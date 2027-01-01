@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import 'reservations.dart';
 import 'trips.dart';
@@ -48,6 +49,10 @@ class _ReservationsPageState extends State<ReservationsPage>
   ui.Image? _image;
   int _page = 0;
   int _pages = 1;
+  String? _previewPassword;
+  String? _passwordId;
+  int _passwordPage = 0;
+  String? _attachmentForm;
 
   int get _tripId => widget.trip.id!;
   Reservation? get _selected =>
@@ -82,6 +87,10 @@ class _ReservationsPageState extends State<ReservationsPage>
     _previewId = null;
     _page = 0;
     _pages = 1;
+    _previewPassword = null;
+    _passwordId = null;
+    _passwordPage = 0;
+    _attachmentForm = null;
   }
 
   void _clearSensitive() {
@@ -400,62 +409,100 @@ class _ReservationsPageState extends State<ReservationsPage>
     }
   }
 
-  Future<void> _pickAttachment(Reservation record) async {
-    if (_busy || _picking || !_unlocked) return;
-    final remaining = vaultLimit - _usage;
-    if (remaining <= encryptionOverhead + 1 || _attachments.length >= 50) {
+  int _remainingAttachmentBytes() {
+    if (_attachments.length >= 50) return 0;
+    return (vaultLimit - _usage - encryptionOverhead)
+        .clamp(0, documentLimit)
+        .toInt();
+  }
+
+  bool _canAddAttachment() {
+    if (_busy || _picking || !_unlocked) return false;
+    if (_remainingAttachmentBytes() < 9) {
       setState(
         () => _error =
             'Limite de anexos atingido. Remova um arquivo antes de importar.',
       );
-      return;
+      return false;
     }
+    return true;
+  }
+
+  Future<void> _saveAttachmentBytes(
+    String recordId,
+    Uint8List bytes,
+    int token,
+  ) async {
+    if (!mounted || !_unlocked || token != _epoch) return;
+    final current = _records.where((r) => r.id == recordId).firstOrNull;
+    if (current == null) throw StateError('Registro ausente');
+    final id = vaultId();
+    final encrypted = await widget.bridge.seal(
+      attachmentScope(_tripId, recordId, id),
+      bytes,
+    );
+    if (!mounted || !_unlocked || token != _epoch) return;
+    await widget.store.saveAttachment(
+      _tripId,
+      recordId,
+      VaultEnvelope(id, encrypted),
+    );
+    final usage = await widget.store.vaultUsage(_tripId);
+    if (mounted && token == _epoch && _unlocked) {
+      setState(() {
+        _usage = usage;
+        _busy = false;
+        _attachmentForm = null;
+      });
+      await _select(current);
+    }
+  }
+
+  Future<void> _pickAttachment(Reservation record, {bool scan = false}) async {
+    if (!_canAddAttachment()) return;
+    final remaining = _remainingAttachmentBytes();
     final recordId = record.id;
     setState(() => _picking = true);
     Uint8List? bytes;
+    String? scanned;
     try {
-      // The picker is outside this Activity. Hide all plaintext and require
-      // authentication again before sealing and saving the selected bytes.
+      // External picker/camera only while locked. Reauthenticate before saving.
       await _lock();
-      bytes = await widget.bridge.pick();
-      if (!mounted || bytes == null) return;
-      if (bytes.length > documentLimit ||
-          bytes.length + encryptionOverhead > remaining) {
-        setState(
-          () => _error = 'O arquivo excede o limite individual ou o espaço restante. O original foi mantido.',
-        );
+      if (scan) {
+        scanned = await widget.bridge.scanQr();
+        if (!mounted) return;
+        if (scanned == null) {
+          setState(() => _error = 'Leitura cancelada ou câmera indisponível.');
+          return;
+        }
+      } else {
+        bytes = await widget.bridge.pick();
+        if (!mounted || bytes == null) return;
+      }
+      if (!mounted || !await _foreground() || !await _unlock() || !mounted) {
         return;
       }
-      if (!await _foreground() || !await _unlock() || !mounted) return;
-      final current = _records.where((r) => r.id == recordId).firstOrNull;
-      if (current == null) throw StateError('Registro ausente');
       final token = _epoch;
-      final id = vaultId();
       setState(() => _busy = true);
-      final encrypted = await widget.bridge.seal(
-        attachmentScope(_tripId, recordId, id),
-        bytes,
-      );
-      if (!mounted || token != _epoch) return;
-      await widget.store.saveAttachment(
-        _tripId,
-        recordId,
-        VaultEnvelope(id, encrypted),
-      );
-      final usage = await widget.store.vaultUsage(_tripId);
-      if (mounted && token == _epoch) {
-        setState(() {
-          _usage = usage;
-          _busy = false;
-        });
-        await _select(current);
+      if (scanned != null) {
+        bytes = await widget.bridge.generateQr(scanned, remaining);
       }
+      if (bytes == null) return;
+      if (bytes.length > remaining || bytes.length > documentLimit) {
+        if (mounted && token == _epoch) {
+          setState(
+            () => _error = 'O arquivo excede o limite individual ou o espaço restante. O original foi mantido.',
+          );
+        }
+        return;
+      }
+      await _saveAttachmentBytes(recordId, bytes, token);
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error =
-              'Não foi possível importar o arquivo. '
-              'Use PDF sem senha, JPEG ou PNG; o original foi preservado.',
+          () => _error = scan
+              ? 'Não foi possível ler ou salvar o QR. Confira a permissão da câmera e o tamanho do código.'
+              : 'Não foi possível importar. Use PDF, JPEG ou PNG; o original foi preservado.',
         );
       }
     } finally {
@@ -469,12 +516,56 @@ class _ReservationsPageState extends State<ReservationsPage>
     }
   }
 
-  Future<void> _preview(Reservation record, String id, int page) async {
-    if (!_unlocked || _busy) return;
+  Future<void> _createAttachment(
+    Reservation record,
+    String value, {
+    required bool url,
+  }) async {
+    if (!_canAddAttachment()) return;
     final token = _epoch;
+    final maximum = _remainingAttachmentBytes();
     setState(() {
       _busy = true;
       _error = null;
+    });
+    Uint8List? bytes;
+    try {
+      bytes = url
+          ? await widget.bridge.importUrl(value, maximum)
+          : await widget.bridge.generateQr(value, maximum);
+      if (!mounted || token != _epoch || !_unlocked) return;
+      if (bytes.length > maximum || bytes.length > documentLimit) {
+        throw const FormatException();
+      }
+      await _saveAttachmentBytes(record.id, bytes, token);
+    } catch (_) {
+      if (mounted && token == _epoch) {
+        setState(
+          () => _error = url
+              ? 'Não foi possível importar. Use um link HTTPS direto e público para PDF, JPEG ou PNG, dentro do limite.'
+              : 'Não foi possível gerar o QR. Use até 1024 bytes de texto.',
+        );
+      }
+    } finally {
+      if (bytes != null) bytes.fillRange(0, bytes.length, 0);
+      if (mounted && token == _epoch) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _preview(
+    Reservation record,
+    String id,
+    int page, {
+    String? password,
+  }) async {
+    if (!_unlocked || _busy) return;
+    final token = _epoch;
+    final suppliedPassword =
+        password ?? (id == _previewId ? _previewPassword : null);
+    setState(() {
+      _busy = true;
+      _error = null;
+      _attachmentForm = null;
     });
     Uint8List? pixels;
     ui.Codec? codec;
@@ -485,10 +576,12 @@ class _ReservationsPageState extends State<ReservationsPage>
         record.id,
         id,
       );
+      if (!mounted || token != _epoch || !_unlocked) return;
       final result = await widget.bridge.preview(
         attachmentScope(_tripId, record.id, id),
         envelope,
         page,
+        password: suppliedPassword,
       );
       pixels = result.bytes;
       codec = await ui.instantiateImageCodec(pixels);
@@ -502,7 +595,28 @@ class _ReservationsPageState extends State<ReservationsPage>
         _previewId = id;
         _page = page;
         _pages = result.pages;
+        _previewPassword = suppliedPassword;
+        _passwordId = null;
       });
+    } on PlatformException catch (failure) {
+      if (mounted && token == _epoch) {
+        setState(() {
+          _previewPassword = null;
+          if (failure.code == 'pdf_password_required' ||
+              failure.code == 'pdf_password_rejected') {
+            _passwordId = id;
+            _passwordPage = page;
+            _error = failure.code == 'pdf_password_rejected'
+                ? 'Senha incorreta ou proteção PDF não compatível.'
+                : 'Este PDF exige uma senha.';
+          } else {
+            _passwordId = null;
+            _error = failure.code == 'pdf_password_unsupported'
+                ? 'PDF com senha requer Android 15 ou superior. O arquivo foi preservado.'
+                : 'Não foi possível abrir esta página. Desbloqueie novamente se necessário.';
+          }
+        });
+      }
     } catch (_) {
       if (mounted && token == _epoch) {
         setState(
@@ -519,6 +633,15 @@ class _ReservationsPageState extends State<ReservationsPage>
 
   Future<void> _back() async {
     if (_busy || _authenticating || _picking) return;
+    if (_attachmentForm != null || _passwordId != null) {
+      setState(() {
+        _attachmentForm = null;
+        _passwordId = null;
+        _previewPassword = null;
+        _error = null;
+      });
+      return;
+    }
     if (_editing && _unlocked) {
       final token = _epoch;
       final confirmed = await _confirm(
@@ -562,12 +685,6 @@ class _ReservationsPageState extends State<ReservationsPage>
       const SizedBox(height: 12),
       Text('Cofre protegido', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
-      const Text(
-        'Reservas e documentos são criptografados no aparelho. '
-        'Desbloqueie com a biometria ou o PIN, padrão ou senha do Android. '
-        'O cofre fecha ao sair do aplicativo ou ao expirar a sessão.',
-      ),
-      const SizedBox(height: 16),
       FilledButton(
         onPressed: _authenticating || _picking
             ? null
@@ -576,7 +693,11 @@ class _ReservationsPageState extends State<ReservationsPage>
             : _enableProtection,
         child: Text(_secure ? 'Desbloquear cofre' : 'Tentar ativar proteção'),
       ),
-      if (_picking) const Text('Aguardando seleção do arquivo…'),
+      const SizedBox(height: 12),
+      const Text(
+        'Reservas e documentos são criptografados no aparelho. Use a biometria ou o bloqueio de tela do Android. O cofre fecha ao sair ou expirar a sessão.',
+      ),
+      if (_picking) const Text('Aguardando seleção, câmera ou autenticação…'),
     ],
   );
 
@@ -666,8 +787,61 @@ class _ReservationsPageState extends State<ReservationsPage>
       const SizedBox(height: 12),
       FilledButton(
         onPressed: _busy ? null : () => _pickAttachment(record),
-        child: const Text('Adicionar PDF, imagem ou QR'),
+        child: const Text('Adicionar PDF ou imagem'),
       ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          OutlinedButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _attachmentForm = 'url';
+                    _passwordId = null;
+                    _error = null;
+                  }),
+            child: const Text('Importar por URL'),
+          ),
+          OutlinedButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _attachmentForm = 'qr';
+                    _passwordId = null;
+                    _error = null;
+                  }),
+            child: const Text('Gerar QR'),
+          ),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _pickAttachment(record, scan: true),
+            child: const Text('Escanear e salvar QR'),
+          ),
+        ],
+      ),
+      if (_attachmentForm != null)
+        _VaultInput(
+          key: ValueKey(_attachmentForm),
+          label: _attachmentForm == 'url'
+              ? 'Link HTTPS direto'
+              : 'Conteúdo do QR',
+          action: _attachmentForm == 'url'
+              ? 'Baixar e salvar'
+              : 'Gerar e salvar',
+          initial: _attachmentForm == 'qr' ? record.code : '',
+          hint: _attachmentForm == 'url'
+              ? 'O site de origem receberá a solicitação de download. Nenhuma senha do cofre será enviada.'
+              : 'Código salvo como imagem criptografada, sem abrir links. Até 1024 bytes de texto.',
+          error: _error,
+          busy: _busy,
+          onSubmit: (value) =>
+              _createAttachment(record, value, url: _attachmentForm == 'url'),
+          onCancel: () => setState(() {
+            _attachmentForm = null;
+            _error = null;
+          }),
+        ),
+      if (_passwordId != null) _passwordInput(record),
       Text(
         'Até 8 MiB por arquivo e 24 MiB por viagem. Usado: ${_mib(_usage)} MiB.',
       ),
@@ -714,9 +888,27 @@ class _ReservationsPageState extends State<ReservationsPage>
     ],
   );
 
+  Widget _passwordInput(Reservation record) => _VaultInput(
+    key: ValueKey('pdf-password-$_passwordId-$_passwordPage'),
+    label: 'Senha do PDF',
+    action: 'Abrir PDF',
+    secret: true,
+    hint: 'A senha não será salva. Ela fica apenas durante a visualização.',
+    error: _error,
+    busy: _busy,
+    onSubmit: (value) =>
+        _preview(record, _passwordId!, _passwordPage, password: value),
+    onCancel: () => setState(() {
+      _passwordId = null;
+      _previewPassword = null;
+      _error = null;
+    }),
+  );
+
   Widget _viewer(Reservation record) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (_passwordId != null) _passwordInput(record),
       Text('Página ${_page + 1} de $_pages'),
       Wrap(
         spacing: 8,
@@ -780,7 +972,9 @@ class _ReservationsPageState extends State<ReservationsPage>
             children: [
               if (_busy || _authenticating || _picking)
                 const LinearProgressIndicator(),
-              if (_error != null) ...[
+              if (_error != null &&
+                  _attachmentForm == null &&
+                  _passwordId == null) ...[
                 Text(
                   _error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -994,5 +1188,85 @@ class _ReservationEditorState extends State<_ReservationEditor> {
         child: const Text('Cancelar'),
       ),
     ],
+  );
+}
+
+class _VaultInput extends StatefulWidget {
+  const _VaultInput({
+    super.key,
+    required this.label,
+    required this.action,
+    required this.hint,
+    required this.busy,
+    required this.onSubmit,
+    required this.onCancel,
+    this.initial = '',
+    this.secret = false,
+    this.error,
+  });
+  final String label, action, hint, initial;
+  final String? error;
+  final bool busy, secret;
+  final Future<void> Function(String) onSubmit;
+  final VoidCallback onCancel;
+  @override
+  State<_VaultInput> createState() => _VaultInputState();
+}
+
+class _VaultInputState extends State<_VaultInput> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+  @override
+  void dispose() {
+    _controller.clear();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.hint),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _controller,
+          obscureText: widget.secret,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          maxLength: widget.secret ? 1024 : 4096,
+          enabled: !widget.busy,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            errorText: widget.error,
+            errorMaxLines: 5,
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            FilledButton(
+              onPressed: widget.busy || _controller.text.isEmpty
+                  ? null
+                  : () {
+                      final value = _controller.text;
+                      if (widget.secret) _controller.clear();
+                      unawaited(widget.onSubmit(value));
+                    },
+              child: Text(widget.action),
+            ),
+            TextButton(
+              onPressed: widget.busy ? null : widget.onCancel,
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      ],
+    ),
   );
 }
