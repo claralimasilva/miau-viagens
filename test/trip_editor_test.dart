@@ -17,7 +17,9 @@ class MemoryTrips implements TripStore {
   }
 
   @override
-  Future<void> deleteTrip(int id) async => saved = null;
+  Future<void> deleteTrip(int id) async {
+    saved = null;
+  }
 }
 
 void main() {
@@ -37,9 +39,7 @@ void main() {
           builder: (context) => Scaffold(
             body: FilledButton(
               onPressed: () => Navigator.of(context).push<TripChange>(
-                MaterialPageRoute(
-                  builder: (_) => TripEditor(store: store),
-                ),
+                MaterialPageRoute(builder: (_) => TripEditor(store: store)),
               ),
               child: const Text('Abrir editor'),
             ),
@@ -56,7 +56,7 @@ void main() {
     await tester.enterText(title, 'Férias');
     await tester.ensureVisible(destination);
     await tester.enterText(destination, 'Fortaleza');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);

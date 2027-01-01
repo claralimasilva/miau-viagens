@@ -113,6 +113,35 @@ class Trip {
   }
 }
 
+String normalizedSearch(String input) {
+  const replacements = {
+    'á': 'a',
+    'à': 'a',
+    'ã': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'é': 'e',
+    'ê': 'e',
+    'è': 'e',
+    'í': 'i',
+    'ì': 'i',
+    'ó': 'o',
+    'ô': 'o',
+    'õ': 'o',
+    'ò': 'o',
+    'ú': 'u',
+    'ü': 'u',
+    'ù': 'u',
+    'ç': 'c',
+  };
+  return input
+      .trim()
+      .toLowerCase()
+      .split('')
+      .map((char) => replacements[char] ?? char)
+      .join();
+}
+
 abstract interface class TripStore {
   Future<List<Trip>> listTrips();
   Future<Trip> saveTrip(Trip trip);

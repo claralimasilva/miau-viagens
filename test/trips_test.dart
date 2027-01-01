@@ -57,6 +57,7 @@ void main() {
       isNotNull,
     );
     expect(normalizeCompanions('Ana\n ana \n\nPedro'), ['Ana', 'Pedro']);
+    expect(normalizedSearch('  Férias em São Luís '), 'ferias em sao luis');
     expect(daysUntil('2027-07-10', DateTime(2027, 7, 9, 23, 59)), 1);
   });
 

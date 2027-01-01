@@ -149,9 +149,7 @@ class LocalDatabase extends GeneratedDatabase
           companions: List<String>.from(
             jsonDecode(row.read<String>('companions')) as List,
           ),
-          coverStyle: CoverStyle.values.byName(
-            row.read<String>('cover_style'),
-          ),
+          coverStyle: CoverStyle.values.byName(row.read<String>('cover_style')),
           cover: row.readNullable<Uint8List>('cover'),
         ),
     ];
@@ -184,8 +182,9 @@ class LocalDatabase extends GeneratedDatabase
           ''',
           values,
         );
-        final row = await customSelect('SELECT last_insert_rowid() AS id')
-            .getSingle();
+        final row = await customSelect(
+          'SELECT last_insert_rowid() AS id',
+        ).getSingle();
         return trip.withId(row.read<int>('id'));
       }
       final changed = await customUpdate(

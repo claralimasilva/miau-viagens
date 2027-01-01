@@ -21,7 +21,9 @@ class FakeStore implements PreferenceStore, TripStore {
   }
 
   @override
-  Future<void> deleteTrip(int id) async => trips.removeWhere((value) => value.id == id);
+  Future<void> deleteTrip(int id) async {
+    trips.removeWhere((value) => value.id == id);
+  }
 
   @override
   Future<Preferences> load() async => value;

@@ -241,7 +241,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (_loadError) {
       return _Page(
         children: [
-          const Text('Não foi possível abrir as viagens. Os dados foram mantidos.'),
+          const Text(
+            'Não foi possível abrir as viagens. Os dados foram mantidos.',
+          ),
           OutlinedButton(
             onPressed: _load,
             child: const Text('Tentar novamente'),
@@ -333,7 +335,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     children: [
                       _Empty(
                         title: 'Nenhum lugar salvo',
-                        description: 'Mapas e favoritos serão disponibilizados no Batch 7.',
+                        description:
+                            'Mapas e favoritos serão disponibilizados no Batch 7.',
                       ),
                     ],
                   ),
@@ -342,7 +345,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     children: [
                       _Empty(
                         title: 'Nenhuma memória registrada',
-                        description: 'O diário será disponibilizado no Batch 9.',
+                        description:
+                            'O diário será disponibilizado no Batch 9.',
                       ),
                     ],
                   ),

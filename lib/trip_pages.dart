@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,10 +91,7 @@ class TripSummary extends StatelessWidget {
             if (trip.start != null) ...[
               Text('${formatDate(trip.start)} a ${formatDate(trip.end)}'),
               if (trip.status.active)
-                Text(
-                  countdown(trip, today),
-                  style: theme.textTheme.titleMedium,
-                ),
+                Text(countdown(trip, today), style: theme.textTheme.titleMedium),
             ] else
               const Text('Datas a definir'),
             Text(
@@ -106,7 +101,9 @@ class TripSummary extends StatelessWidget {
             ),
             if (highlight) ...[
               const SizedBox(height: 8),
-              const Text('Progresso disponível quando houver tarefas planejadas.'),
+              const Text(
+                'Progresso disponível quando houver tarefas planejadas.',
+              ),
             ],
             const SizedBox(height: 12),
             OutlinedButton(
@@ -141,15 +138,21 @@ class TripsPage extends StatefulWidget {
 
 class _TripsPageState extends State<TripsPage> {
   TripStatus? _filter;
+  final _searchController = TextEditingController();
   String _search = '';
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final query = _search.trim().toLowerCase();
+    final query = normalizedSearch(_search);
     final visible = widget.trips.where((trip) {
       return (_filter == null || trip.status == _filter) &&
-          '${trip.title} ${trip.destination} ${trip.country}'
-              .toLowerCase()
+          normalizedSearch('${trip.title} ${trip.destination} ${trip.country}')
               .contains(query);
     }).toList();
     return ListView(
@@ -164,9 +167,12 @@ class _TripsPageState extends State<TripsPage> {
         ),
         const SizedBox(height: 12),
         if (widget.trips.isEmpty)
-          const Text('Nenhuma viagem cadastrada. Adicione seu primeiro destino.')
+          const Text(
+            'Nenhuma viagem cadastrada. Adicione seu primeiro destino.',
+          )
         else ...[
           TextField(
+            controller: _searchController,
             onChanged: (value) => setState(() => _search = value),
             decoration: const InputDecoration(labelText: 'Buscar viagem'),
           ),
@@ -194,6 +200,7 @@ class _TripsPageState extends State<TripsPage> {
           if (visible.isEmpty) const Text('Nenhuma viagem neste filtro.'),
           for (final trip in visible) ...[
             TripSummary(
+              key: ValueKey(trip.id),
               trip: trip,
               today: widget.today,
               onOpen: () => widget.onOpen(trip),
@@ -255,6 +262,7 @@ class _TripEditorState extends State<TripEditor> {
   bool _busy = false;
   bool _dirty = false;
   bool _allowPop = false;
+  bool _confirming = false;
   String? _error;
 
   @override
@@ -273,13 +281,20 @@ class _TripEditorState extends State<TripEditor> {
   }
 
   Future<void> _leave() async {
-    if (_busy) return;
-    final leave = !_dirty || await _confirm(
-      'Descartar alterações?',
-      'As alterações ainda não salvas serão descartadas.',
-      'Descartar',
-    );
-    if (leave && mounted) _finish(null);
+    if (_busy || _confirming) return;
+    _confirming = true;
+    try {
+      final leave =
+          !_dirty ||
+          await _confirm(
+            'Descartar alterações?',
+            'As alterações ainda não salvas serão descartadas.',
+            'Descartar',
+          );
+      if (leave && mounted) _finish(null);
+    } finally {
+      _confirming = false;
+    }
   }
 
   void _finish(TripChange? change) {
@@ -340,6 +355,13 @@ class _TripEditorState extends State<TripEditor> {
 
   Future<void> _save() async {
     if (_busy || !_form.currentState!.validate()) return;
+    final start = fromBrazilianDate(_start.text);
+    final end = fromBrazilianDate(_end.text);
+    if ((_start.text.trim().isNotEmpty && start == null) ||
+        (_end.text.trim().isNotEmpty && end == null)) {
+      setState(() => _error = 'Informe datas válidas (dd/mm/aaaa).');
+      return;
+    }
     final trip = Trip(
       id: widget.trip?.id,
       title: _title.text.trim(),
@@ -347,8 +369,8 @@ class _TripEditorState extends State<TripEditor> {
       country: _country.text.trim(),
       kind: _kind,
       status: _status,
-      start: fromBrazilianDate(_start.text),
-      end: fromBrazilianDate(_end.text),
+      start: start,
+      end: end,
       companions: normalizeCompanions(_companions.text),
       coverStyle: _style,
       cover: _cover,
@@ -368,7 +390,8 @@ class _TripEditorState extends State<TripEditor> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _error = 'Não foi possível salvar. Seus dados digitados foram mantidos.';
+          _error =
+              'Não foi possível salvar. Seus dados digitados foram mantidos.';
           _busy = false;
         });
       }
@@ -376,12 +399,14 @@ class _TripEditorState extends State<TripEditor> {
   }
 
   Future<void> _delete() async {
-    if (_busy || widget.trip?.id == null) return;
+    if (_busy || _confirming || widget.trip?.id == null) return;
+    _confirming = true;
     final confirm = await _confirm(
       'Excluir viagem?',
       'A viagem e sua capa serão removidas deste aparelho.',
       'Excluir',
     );
+    _confirming = false;
     if (!confirm || !mounted || _busy) return;
     setState(() {
       _busy = true;
@@ -447,120 +472,123 @@ class _TripEditorState extends State<TripEditor> {
           child: Form(
             key: _form,
             onChanged: _changed,
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              children: [
-                TripCover(style: _style, image: _cover, height: 140),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final style in CoverStyle.values)
-                      ChoiceChip(
-                        label: Text(style.label),
-                        selected: _style == style && _cover == null,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() {
-                                _style = style;
-                                _cover = null;
-                                _dirty = true;
-                              }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: _busy ? null : _pick,
-                  child: const Text('Escolher foto da capa'),
-                ),
-                const SizedBox(height: 16),
-                _field(_title, 'Nome da viagem', keyName: 'title', limit: 120),
-                const SizedBox(height: 12),
-                _field(
-                  _destination,
-                  'Destino (cidade ou região)',
-                  keyName: 'destination',
-                  limit: 160,
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final kind in TripKind.values)
-                      ChoiceChip(
-                        label: Text(kind.label),
-                        selected: _kind == kind,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() {
-                                _kind = kind;
-                                _dirty = true;
-                              }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _field(_country, 'País', keyName: 'country', limit: 100),
-                const SizedBox(height: 12),
-                Text('Status', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final status in TripStatus.values)
-                      ChoiceChip(
-                        label: Text(status.label),
-                        selected: _status == status,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() {
-                                _status = status;
-                                _dirty = true;
-                              }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text('Datas opcionais enquanto deseja ou planeja.'),
-                const SizedBox(height: 8),
-                _field(_start, 'Ida', keyName: 'start', date: true),
-                const SizedBox(height: 12),
-                _field(_end, 'Retorno', keyName: 'end', date: true),
-                const SizedBox(height: 12),
-                _field(
-                  _companions,
-                  'Acompanhantes (um nome por linha)',
-                  keyName: 'companions',
-                  multiline: true,
-                ),
-                const SizedBox(height: 12),
-                if (_error != null) ...[
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TripCover(style: _style, image: _cover, height: 140),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final style in CoverStyle.values)
+                        ChoiceChip(
+                          label: Text(style.label),
+                          selected: _style == style && _cover == null,
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() {
+                                  _style = style;
+                                  _cover = null;
+                                  _dirty = true;
+                                }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _pick,
+                    child: const Text('Escolher foto da capa'),
+                  ),
+                  const SizedBox(height: 16),
+                  _field(_title, 'Nome da viagem', keyName: 'title', limit: 120),
+                  const SizedBox(height: 12),
+                  _field(
+                    _destination,
+                    'Destino (cidade ou região)',
+                    keyName: 'destination',
+                    limit: 160,
                   ),
                   const SizedBox(height: 12),
-                ],
-                if (_busy) const LinearProgressIndicator(),
-                const SizedBox(height: 12),
-                FilledButton(
-                  key: const ValueKey('save-trip'),
-                  onPressed: _busy ? null : _save,
-                  child: const Text('Salvar viagem'),
-                ),
-                const SizedBox(height: 8),
-                if (editing)
-                  OutlinedButton(
-                    onPressed: _busy ? null : _delete,
-                    child: const Text('Excluir viagem'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final kind in TripKind.values)
+                        ChoiceChip(
+                          label: Text(kind.label),
+                          selected: _kind == kind,
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() {
+                                  _kind = kind;
+                                  _dirty = true;
+                                }),
+                        ),
+                    ],
                   ),
-              ],
+                  const SizedBox(height: 12),
+                  _field(_country, 'País', keyName: 'country', limit: 100),
+                  const SizedBox(height: 12),
+                  Text('Status', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final status in TripStatus.values)
+                        ChoiceChip(
+                          label: Text(status.label),
+                          selected: _status == status,
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() {
+                                  _status = status;
+                                  _dirty = true;
+                                }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Datas opcionais enquanto deseja ou planeja.'),
+                  const SizedBox(height: 8),
+                  _field(_start, 'Ida', keyName: 'start', date: true),
+                  const SizedBox(height: 12),
+                  _field(_end, 'Retorno', keyName: 'end', date: true),
+                  const SizedBox(height: 12),
+                  _field(
+                    _companions,
+                    'Acompanhantes (um nome por linha)',
+                    keyName: 'companions',
+                    multiline: true,
+                  ),
+                  const SizedBox(height: 12),
+                  if (_error != null) ...[
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_busy) const LinearProgressIndicator(),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    key: const ValueKey('save-trip'),
+                    onPressed: _busy ? null : _save,
+                    child: const Text('Salvar viagem'),
+                  ),
+                  const SizedBox(height: 8),
+                  if (editing)
+                    OutlinedButton(
+                      onPressed: _busy ? null : _delete,
+                      child: const Text('Excluir viagem'),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
