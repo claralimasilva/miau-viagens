@@ -41,6 +41,7 @@ class _FinancePageState extends State<FinancePage> {
     final Object store = widget.store;
     return store is FinanceAuxStore ? store : null;
   }
+
   _FinanceView _view = _FinanceView.summary;
   late String _month = civilIso(DateTime.now()).substring(0, 7);
 
@@ -75,7 +76,9 @@ class _FinancePageState extends State<FinancePage> {
       await _aux?.saveFinanceAux(widget.trip.id!, 'settings', {'base': value});
       if (mounted) setState(() => _base = value);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Não foi possível guardar a moeda principal.');
+      if (mounted) {
+        setState(() => _error = 'Não foi possível guardar a moeda principal.');
+      }
     }
   }
 
@@ -84,10 +87,14 @@ class _FinancePageState extends State<FinancePage> {
     _editing = true;
     try {
       final imported = await Navigator.of(context).push<List<FinanceEntry>>(
-        MaterialPageRoute(builder: (_) => StatementImportPage(
-          tripId: widget.trip.id!, store: widget.store, currency: _currency,
-          existing: _entries!,
-        )),
+        MaterialPageRoute(
+          builder: (_) => StatementImportPage(
+            tripId: widget.trip.id!,
+            store: widget.store,
+            currency: _currency,
+            existing: _entries!,
+          ),
+        ),
       );
       if (mounted && imported != null && imported.isNotEmpty) await _load();
     } finally {
@@ -173,23 +180,61 @@ class _FinancePageState extends State<FinancePage> {
   Widget _consolidated() {
     final entries = _entries!;
     final totals = ConsolidatedFinance(entries, _base);
-    final limit = entries.where((e) => e.kind == FinanceKind.budget && e.currency == _base && e.category == null).firstOrNull;
-    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Consolidado da viagem', style: Theme.of(context).textTheme.titleLarge),
-        _select('Moeda principal', _base, currencyDigits.keys.toList(), (v) => v, _fxLoading ? null : _setBase),
-        Text(_fxLoading ? 'Consultando cotação de referência…' : _fx == null ? 'Cotação automática indisponível. Use valor manual.' : 'BCE • referência de ${formatDate(_fx!.date)}'),
-        OutlinedButton(onPressed: _fxLoading ? null : _loadFx, child: const Text('Atualizar cotações')),
-        if (totals.missing > 0) Text('Total parcial: ${totals.missing} despesa(s) sem cotação salva para $_base.'),
-        Text('Previsto consolidado: ${money(totals.planned, _base)}'),
-        Text('Realizado consolidado: ${money(totals.actual, _base)}'),
-        Text('Comprometido consolidado: ${money(totals.committed, _base)}'),
-        Text('Pago consolidado: ${money(totals.paid, _base)}'),
-        if (limit != null && totals.missing == 0) Text('Saldo consolidado: ${money(limit.amount - totals.committed, _base)}'),
-        const Text('As cotações salvas em cada despesa não mudam ao atualizar a referência. Valores estimados não incluem tarifas.'),
-      ],
-    )));
+    final limit = entries
+        .where(
+          (e) =>
+              e.kind == FinanceKind.budget &&
+              e.currency == _base &&
+              e.category == null,
+        )
+        .firstOrNull;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Consolidado da viagem',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            _select<String>(
+              'Moeda principal',
+              _base,
+              currencyDigits.keys.toList(),
+              (v) => v,
+              _fxLoading ? null : _setBase,
+            ),
+            Text(
+              _fxLoading
+                  ? 'Consultando cotação de referência…'
+                  : _fx == null
+                  ? 'Cotação automática indisponível. Use valor manual.'
+                  : 'BCE • referência de ${formatDate(_fx!.date)}',
+            ),
+            OutlinedButton(
+              onPressed: _fxLoading ? null : _loadFx,
+              child: const Text('Atualizar cotações'),
+            ),
+            if (totals.missing > 0)
+              Text(
+                'Total parcial: ${totals.missing} despesa(s) sem cotação salva para $_base.',
+              ),
+            Text('Previsto consolidado: ${money(totals.planned, _base)}'),
+            Text('Realizado consolidado: ${money(totals.actual, _base)}'),
+            Text('Comprometido consolidado: ${money(totals.committed, _base)}'),
+            Text('Pago consolidado: ${money(totals.paid, _base)}'),
+            if (limit != null && totals.missing == 0)
+              Text(
+                'Saldo consolidado: ${money(limit.amount - totals.committed, _base)}',
+              ),
+            const Text(
+              'As cotações salvas em cada despesa não mudam ao atualizar a referência. Valores estimados não incluem tarifas.',
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _summary(List<FinanceEntry> entries) {
@@ -197,7 +242,8 @@ class _FinancePageState extends State<FinancePage> {
     final budgets = entries.where((e) => e.kind == FinanceKind.budget);
     final overall = budgets.where((e) => e.category == null).firstOrNull;
     final categoryLimits = budgets.where((e) => e.category != null).toList();
-    final limit = overall?.amount ??
+    final limit =
+        overall?.amount ??
         (categoryLimits.isEmpty
             ? null
             : categoryLimits.fold<int>(0, (sum, e) => sum + e.amount));
@@ -217,7 +263,9 @@ class _FinancePageState extends State<FinancePage> {
                 ),
                 const SizedBox(height: 8),
                 Text('Previsto: ${money(totals.planned, _currency)}'),
-                Text('Realizado (contratado): ${money(totals.actual, _currency)}'),
+                Text(
+                  'Realizado (contratado): ${money(totals.actual, _currency)}',
+                ),
                 Text('Comprometido: ${money(totals.committed, _currency)}'),
                 Text('Já pago: ${money(totals.paid, _currency)}'),
                 Text(
@@ -232,7 +280,9 @@ class _FinancePageState extends State<FinancePage> {
                     '${money(limit - totals.committed, _currency)}',
                   ),
                   LinearProgressIndicator(
-                    value: (totals.committed / limit).clamp(0.0, 1.0).toDouble(),
+                    value: (totals.committed / limit)
+                        .clamp(0.0, 1.0)
+                        .toDouble(),
                     semanticsLabel: 'Orçamento comprometido',
                   ),
                   if (totals.committed > limit)
@@ -247,7 +297,8 @@ class _FinancePageState extends State<FinancePage> {
         Text('Por categoria', style: Theme.of(context).textTheme.titleMedium),
         for (final category in ExpenseCategory.values)
           if (entries.any(
-            (e) => e.category == category &&
+            (e) =>
+                e.category == category &&
                 (e.kind == FinanceKind.expense || e.kind == FinanceKind.budget),
           ))
             _categorySummary(entries, category),
@@ -265,7 +316,11 @@ class _FinancePageState extends State<FinancePage> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               '${participantLabel(account.key)}: '
-              '${account.value == 0 ? 'quitado' : account.value > 0 ? 'a receber' : 'a pagar'} '
+              '${account.value == 0
+                  ? 'quitado'
+                  : account.value > 0
+                  ? 'a receber'
+                  : 'a pagar'} '
               '${money(account.value.abs(), _currency)}',
             ),
           ),
@@ -279,7 +334,9 @@ class _FinancePageState extends State<FinancePage> {
   ) {
     final matching = entries.where((e) => e.category == category);
     final total = FinanceTotals(matching);
-    final limit = matching.where((e) => e.kind == FinanceKind.budget).firstOrNull;
+    final limit = matching
+        .where((e) => e.kind == FinanceKind.budget)
+        .firstOrNull;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Text(
@@ -304,7 +361,7 @@ class _FinancePageState extends State<FinancePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _select(
+        _select<String>(
           'Mês de vencimento',
           _month,
           months,
@@ -362,7 +419,8 @@ class _FinancePageState extends State<FinancePage> {
           'Realizado: ${money(entry.actual!, currency)}',
         'Pago: ${money(entry.paidAmount, currency)} '
             '(${entry.paymentHistory.length} pagamentos)',
-        if (entry.quote != null) 'Cotação: 1 ${entry.currency} = ${entry.quote!.rate} ${entry.quote!.to} · ${formatDate(entry.quote!.date)} · ${entry.quote!.source}',
+        if (entry.quote != null)
+          'Cotação: 1 ${entry.currency} = ${entry.quote!.rate} ${entry.quote!.to} · ${formatDate(entry.quote!.date)} · ${entry.quote!.source}',
         'Primeiro vencimento: ${formatDate(entry.date)}',
         'Pagador: ${participantLabel(entry.payer)}',
         for (final share in splitAmount(entry.committed, entry.weights).entries)
@@ -377,7 +435,8 @@ class _FinancePageState extends State<FinancePage> {
         'Guardado: ${money(entry.saved, currency)}',
         'Prazo: ${formatDate(entry.date)}',
         'Falta guardar por mês: ${money(monthlySaving(entry, DateTime.now()), currency)}',
-        if (daysUntil(entry.date!, DateTime.now()) < 0 && entry.saved < entry.amount)
+        if (daysUntil(entry.date!, DateTime.now()) < 0 &&
+            entry.saved < entry.amount)
           'Meta atrasada',
       ],
       FinanceKind.transfer => [
@@ -423,7 +482,7 @@ class _FinancePageState extends State<FinancePage> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
-            _select(
+            _select<String>(
               'Moeda',
               _currency,
               currencyDigits.keys.toList(),
@@ -456,7 +515,11 @@ class _FinancePageState extends State<FinancePage> {
             ],
             if (_entries != null) ...[
               const SizedBox(height: 12),
-              if (_view == _FinanceView.expense) OutlinedButton(onPressed: _loading ? null : _import, child: const Text('Importar extrato OFX / CSV')),
+              if (_view == _FinanceView.expense)
+                OutlinedButton(
+                  onPressed: _loading ? null : _import,
+                  child: const Text('Importar extrato OFX / CSV'),
+                ),
               if (kind != null)
                 FilledButton(
                   onPressed: _loading ? null : () => _edit(kind),
@@ -558,10 +621,12 @@ class FinanceEditor extends StatefulWidget {
 
 class _FinanceEditorState extends State<FinanceEditor> {
   late String _currency = widget.initial?.currency ?? widget.currency;
-  late String _category = widget.initial?.category?.name ??
+  late String _category =
+      widget.initial?.category?.name ??
       (widget.kind == FinanceKind.budget ? 'all' : ExpenseCategory.other.name);
   late String _payer = widget.initial?.payer ?? selfParticipant;
-  late String _recipient = widget.initial?.recipient ??
+  late String _recipient =
+      widget.initial?.recipient ??
       widget.participants.firstWhere(
         (p) => p != selfParticipant,
         orElse: () => selfParticipant,
@@ -571,7 +636,9 @@ class _FinanceEditorState extends State<FinanceEditor> {
   );
   late final _title = TextEditingController(text: widget.initial?.title);
   late final _amount = TextEditingController(
-    text: widget.initial == null ? '' : moneyInput(widget.initial!.amount, _currency),
+    text: widget.initial == null
+        ? ''
+        : moneyInput(widget.initial!.amount, _currency),
   );
   late final _actual = TextEditingController(
     text: widget.initial?.actual == null
@@ -584,11 +651,17 @@ class _FinanceEditorState extends State<FinanceEditor> {
   late final _count = TextEditingController(
     text: (widget.initial?.installments ?? 1).toString(),
   );
-  late List<FinancePayment> _payments = List.of(widget.initial?.paymentHistory ?? const []);
-  late final FxQuote? _quote = widget.initial == null ? widget.fx?.quote(_currency, widget.baseCurrency) : widget.initial!.quote;
+  late List<FinancePayment> _payments = List.of(
+    widget.initial?.paymentHistory ?? const [],
+  );
+  late final FxQuote? _quote = widget.initial == null
+      ? widget.fx?.quote(_currency, widget.baseCurrency)
+      : widget.initial!.quote;
   late String _quoteTarget = _quote?.to ?? widget.baseCurrency;
   late final _rate = TextEditingController(text: _quote?.rate ?? '');
-  late final _rateDate = TextEditingController(text: formatDate(_quote?.date ?? civilIso(DateTime.now())));
+  late final _rateDate = TextEditingController(
+    text: formatDate(_quote?.date ?? civilIso(DateTime.now())),
+  );
   String _rateSource = 'manual';
   late final _saved = TextEditingController(
     text: moneyInput(widget.initial?.saved ?? 0, _currency),
@@ -606,8 +679,18 @@ class _FinanceEditorState extends State<FinanceEditor> {
     final Object store = widget.store;
     return store is FinanceAuxStore ? store : null;
   }
+
   String get _draftKey => financeDraftKey(widget.kind, widget.initial?.id);
-  List<TextEditingController> get _fields => [_title, _amount, _actual, _date, _count, _saved, _rate, _rateDate];
+  List<TextEditingController> get _fields => [
+    _title,
+    _amount,
+    _actual,
+    _date,
+    _count,
+    _saved,
+    _rate,
+    _rateDate,
+  ];
 
   @override
   void initState() {
@@ -633,22 +716,44 @@ class _FinanceEditorState extends State<FinanceEditor> {
       final weights = Map<String, int>.from(draft['weights'] as Map);
       final category = draft['category'] as String;
       final target = draft['quoteTarget'] as String;
-      final payments = (draft['payments'] as List).map((p) => FinancePayment.fromJson(Map<String,dynamic>.from(p as Map))).toList();
-      if (!currencyDigits.containsKey(currency) || !currencyDigits.containsKey(target) || values.length != _fields.length || !validParticipant(payer) || !validParticipant(recipient) || !weights.keys.every(validParticipant) || (category != 'all' && !ExpenseCategory.values.any((c) => c.name == category))) throw const FormatException('Rascunho inválido');
+      final payments = (draft['payments'] as List)
+          .map(
+            (p) => FinancePayment.fromJson(Map<String, dynamic>.from(p as Map)),
+          )
+          .toList();
+      if (!currencyDigits.containsKey(currency) ||
+          !currencyDigits.containsKey(target) ||
+          values.length != _fields.length ||
+          !validParticipant(payer) ||
+          !validParticipant(recipient) ||
+          !weights.keys.every(validParticipant) ||
+          (category != 'all' &&
+              !ExpenseCategory.values.any((c) => c.name == category))) {
+        throw const FormatException('Rascunho inválido');
+      }
       setState(() {
         _currency = currency;
         _category = category;
         _payer = payer;
         _recipient = recipient;
-        _weights..clear()..addAll(weights);
+        _weights
+          ..clear()
+          ..addAll(weights);
         _payments = payments;
         _quoteTarget = target;
         _rateSource = draft['source'] == 'ECB' ? 'ECB' : 'manual';
-        for (var i = 0; i < values.length; i++) { _fields[i].text = values[i]; }
+        for (var i = 0; i < values.length; i++) {
+          _fields[i].text = values[i];
+        }
         _dirty = true;
       });
     } catch (_) {
-      if (mounted) setState(() { _draftFailed = true; _error = 'Não foi possível recuperar o rascunho. Ele foi preservado.'; });
+      if (mounted) {
+        setState(() {
+          _draftFailed = true;
+          _error = 'Não foi possível recuperar o rascunho. Ele foi preservado.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _restoring = false);
     }
@@ -664,18 +769,35 @@ class _FinanceEditorState extends State<FinanceEditor> {
     final aux = _aux;
     if (aux == null || _restoring || _draftFailed || !_dirty) return;
     final data = _draftData();
-    _draftWrites = _draftWrites.then((_) => aux.saveFinanceAux(widget.tripId, _draftKey, data)).catchError((Object _) {
-      if (mounted) setState(() => _error = 'Não foi possível salvar o rascunho. Salve o registro antes de sair.');
-    });
+    _draftWrites = _draftWrites
+        .then((_) => aux.saveFinanceAux(widget.tripId, _draftKey, data))
+        .catchError((Object _) {
+          if (mounted) {
+            setState(
+              () => _error = 'Não foi possível salvar o rascunho. Salve o registro antes de sair.',
+            );
+          }
+        });
   }
 
   Map<String, Object?> _draftData() => {
-      'currency': _currency, 'category': _category, 'payer': _payer, 'recipient': _recipient,
-      'weights': Map.of(_weights), 'payments': _payments.map((p) => p.toJson()).toList(),
-      'quoteTarget': _quoteTarget, 'source': _rateSource, 'fields': _fields.map((f) => f.text).toList(),
-    };
+    'currency': _currency,
+    'category': _category,
+    'payer': _payer,
+    'recipient': _recipient,
+    'weights': Map.of(_weights),
+    'payments': _payments.map((p) => p.toJson()).toList(),
+    'quoteTarget': _quoteTarget,
+    'source': _rateSource,
+    'fields': _fields.map((f) => f.text).toList(),
+  };
 
-  List<String> get _people => <String>{...widget.participants, _payer, _recipient, ..._weights.keys}.toList();
+  List<String> get _people => <String>{
+    ...widget.participants,
+    _payer,
+    _recipient,
+    ..._weights.keys,
+  }.toList();
 
   @override
   void dispose() {
@@ -737,11 +859,22 @@ class _FinanceEditorState extends State<FinanceEditor> {
         (expense && (count == null || date == null)) ||
         (savings && (saved == null || date == null)) ||
         (transfer && date == null)) {
-      setState(() => _error = 'Revise os valores, parcelas e datas informados.');
+      setState(
+        () => _error = 'Revise os valores, parcelas e datas informados.',
+      );
       return;
     }
     final rateDate = fromBrazilianDate(_rateDate.text);
-    final quote = expense && _currency != _quoteTarget && _rate.text.trim().isNotEmpty ? FxQuote(from: _currency, to: _quoteTarget, rate: _rate.text.trim(), date: rateDate ?? '', source: _rateSource) : null;
+    final quote =
+        expense && _currency != _quoteTarget && _rate.text.trim().isNotEmpty
+        ? FxQuote(
+            from: _currency,
+            to: _quoteTarget,
+            rate: _rate.text.trim(),
+            date: rateDate ?? '',
+            source: _rateSource,
+          )
+        : null;
     final entry = FinanceEntry(
       id: widget.initial?.id,
       tripId: widget.tripId,
@@ -749,7 +882,8 @@ class _FinanceEditorState extends State<FinanceEditor> {
       currency: _currency,
       title: _title.text.trim(),
       amount: amount,
-      category: (expense || widget.kind == FinanceKind.budget) && _category != 'all'
+      category:
+          (expense || widget.kind == FinanceKind.budget) && _category != 'all'
           ? ExpenseCategory.values.byName(_category)
           : null,
       actual: expense ? actual : null,
@@ -770,12 +904,15 @@ class _FinanceEditorState extends State<FinanceEditor> {
     }
     if (widget.kind == FinanceKind.budget &&
         widget.existing.any(
-          (e) => e.kind == FinanceKind.budget &&
+          (e) =>
+              e.kind == FinanceKind.budget &&
               e.id != entry.id &&
               e.currency == entry.currency &&
               e.category == entry.category,
         )) {
-      setState(() => _error = 'Já existe um limite para esta moeda e categoria.');
+      setState(
+        () => _error = 'Já existe um limite para esta moeda e categoria.',
+      );
       return;
     }
     setState(() {
@@ -822,45 +959,160 @@ class _FinanceEditorState extends State<FinanceEditor> {
   Future<void> _addPayment() async {
     final count = int.tryParse(_count.text.trim());
     final actual = parseMoney(_actual.text, _currency);
-    if (count == null || count < 1 || count > 120 || actual == null || actual < count) {
-      setState(() => _error = 'Informe o valor realizado e a quantidade de parcelas antes de registrar pagamentos.');
+    if (count == null ||
+        count < 1 ||
+        count > 120 ||
+        actual == null ||
+        actual < count) {
+      setState(
+        () => _error = 'Informe o valor realizado e a quantidade de parcelas antes de registrar pagamentos.',
+      );
       return;
     }
-    final payment = await showDialog<FinancePayment>(context: context, builder: (_) => _PaymentDialog(currency: _currency, count: count, actual: actual, existing: _payments));
+    final payment = await showDialog<FinancePayment>(
+      context: context,
+      builder: (_) => _PaymentDialog(
+        currency: _currency,
+        count: count,
+        actual: actual,
+        existing: _payments,
+      ),
+    );
     if (payment == null || !mounted) return;
-    setState(() { _payments.add(payment); _dirty = true; _error = null; _queueDraft(); });
+    setState(() {
+      _payments.add(payment);
+      _dirty = true;
+      _error = null;
+      _queueDraft();
+    });
   }
 
-  Widget _paymentsEditor() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Text('Histórico de pagamentos', style: Theme.of(context).textTheme.titleMedium),
-    const Text('Registre pagamentos parciais ou antecipados em qualquer parcela.'),
-    for (var i = 0; i < _payments.length; i++) Card(child: ListTile(
-      title: Text('Parcela ${_payments[i].installment + 1} • ${money(_payments[i].amount, _currency)}'),
-      subtitle: Text(_payments[i].date == null ? 'Pagamento anterior • data não registrada' : formatDate(_payments[i].date)),
-      trailing: IconButton(tooltip: 'Remover pagamento', onPressed: _busy ? null : () async {
-        final ok = await _confirm('Remover pagamento?', 'O saldo da parcela será recalculado.', 'Remover');
-        if (ok && mounted) setState(() { _payments.removeAt(i); _dirty = true; _queueDraft(); });
-      }, icon: const Icon(Icons.delete_outline)),
-    )),
-    OutlinedButton(onPressed: _busy ? null : _addPayment, child: const Text('Registrar pagamento')),
-    const SizedBox(height: 12),
-  ]);
+  Widget _paymentsEditor() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'Histórico de pagamentos',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const Text(
+        'Registre pagamentos parciais ou antecipados em qualquer parcela.',
+      ),
+      for (var i = 0; i < _payments.length; i++)
+        Card(
+          child: ListTile(
+            title: Text(
+              'Parcela ${_payments[i].installment + 1} • ${money(_payments[i].amount, _currency)}',
+            ),
+            subtitle: Text(
+              _payments[i].date == null
+                  ? 'Pagamento anterior • data não registrada'
+                  : formatDate(_payments[i].date),
+            ),
+            trailing: IconButton(
+              tooltip: 'Remover pagamento',
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final ok = await _confirm(
+                        'Remover pagamento?',
+                        'O saldo da parcela será recalculado.',
+                        'Remover',
+                      );
+                      if (ok && mounted) {
+                        setState(() {
+                          _payments.removeAt(i);
+                          _dirty = true;
+                          _queueDraft();
+                        });
+                      }
+                    },
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ),
+        ),
+      OutlinedButton(
+        onPressed: _busy ? null : _addPayment,
+        child: const Text('Registrar pagamento'),
+      ),
+      const SizedBox(height: 12),
+    ],
+  );
 
-  Widget _quoteEditor() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Text('Cotação histórica (opcional)', style: Theme.of(context).textTheme.titleMedium),
-    _select('Converter para', _quoteTarget, currencyDigits.keys.toList(), (v) => v, _busy ? null : (v) => setState(() { _quoteTarget = v; _rateSource = 'manual'; _rate.clear(); _changed(); })),
-    if (_currency != _quoteTarget) ...[
-      OutlinedButton(onPressed: _busy || widget.fx?.quote(_currency, _quoteTarget) == null ? null : () {
-        final quote = widget.fx!.quote(_currency, _quoteTarget)!;
-        setState(() { _rate.text = quote.rate; _rateDate.text = formatDate(quote.date); _rateSource = 'ECB'; _changed(); });
-      }, child: const Text('Usar referência do BCE')),
-      Text('1 $_currency em $_quoteTarget. Fonte: ${_rateSource == 'ECB' ? 'BCE' : 'manual'}'),
-      TextField(controller: _rate, enabled: !_busy, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Taxa de câmbio'), onChanged: (_) { setState(() => _rateSource = 'manual'); _changed(); }),
-      TextField(controller: _rateDate, enabled: !_busy, decoration: const InputDecoration(labelText: 'Data da cotação (dd/mm/aaaa)'), onChanged: (_) { setState(() => _rateSource = 'manual'); _changed(); }),
-      TextButton(onPressed: _busy ? null : () => setState(() { _rate.clear(); _rateSource = 'manual'; _changed(); }), child: const Text('Remover cotação')),
-    ] else const Text('Mesma moeda: nenhuma conversão necessária.'),
-    const SizedBox(height: 12),
-  ]);
+  Widget _quoteEditor() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'Cotação histórica (opcional)',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      _select<String>(
+        'Converter para',
+        _quoteTarget,
+        currencyDigits.keys.toList(),
+        (v) => v,
+        _busy
+            ? null
+            : (v) => setState(() {
+                _quoteTarget = v;
+                _rateSource = 'manual';
+                _rate.clear();
+                _changed();
+              }),
+      ),
+      if (_currency != _quoteTarget) ...[
+        OutlinedButton(
+          onPressed: _busy || widget.fx?.quote(_currency, _quoteTarget) == null
+              ? null
+              : () {
+                  final quote = widget.fx!.quote(_currency, _quoteTarget)!;
+                  setState(() {
+                    _rate.text = quote.rate;
+                    _rateDate.text = formatDate(quote.date);
+                    _rateSource = 'ECB';
+                    _changed();
+                  });
+                },
+          child: const Text('Usar referência do BCE'),
+        ),
+        Text(
+          '1 $_currency em $_quoteTarget. Fonte: ${_rateSource == 'ECB' ? 'BCE' : 'manual'}',
+        ),
+        TextField(
+          controller: _rate,
+          enabled: !_busy,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Taxa de câmbio'),
+          onChanged: (_) {
+            setState(() => _rateSource = 'manual');
+            _changed();
+          },
+        ),
+        TextField(
+          controller: _rateDate,
+          enabled: !_busy,
+          decoration: const InputDecoration(
+            labelText: 'Data da cotação (dd/mm/aaaa)',
+          ),
+          onChanged: (_) {
+            setState(() => _rateSource = 'manual');
+            _changed();
+          },
+        ),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                  _rate.clear();
+                  _rateSource = 'manual';
+                  _changed();
+                }),
+          child: const Text('Remover cotação'),
+        ),
+      ] else
+        const Text('Mesma moeda: nenhuma conversão necessária.'),
+      const SizedBox(height: 12),
+    ],
+  );
 
   Widget _field(
     TextEditingController controller,
@@ -903,202 +1155,232 @@ class _FinanceEditorState extends State<FinanceEditor> {
         if (accepted && mounted) {
           try {
             await _draftWrites;
-            if (!_draftFailed) await _aux?.clearFinanceAux(widget.tripId, _draftKey);
+            if (!_draftFailed) {
+              await _aux?.clearFinanceAux(widget.tripId, _draftKey);
+            }
             if (mounted) _finish(null);
           } catch (_) {
-            if (mounted) setState(() => _error = 'Não foi possível descartar o rascunho.');
+            if (mounted) {
+              setState(() => _error = 'Não foi possível descartar o rascunho.');
+            }
           }
         }
       },
       child: Scaffold(
         appBar: AppBar(title: Text(kind.label)),
         body: SafeArea(
-          child: _restoring ? const Center(child: CircularProgressIndicator()) : SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _field(_title, 'Nome do registro', limit: 120),
-                _select(
-                  'Moeda',
-                  _currency,
-                  currencyDigits.keys.toList(),
-                  (value) => value,
-                  _busy || _payments.isNotEmpty
-                      ? null
-                      : (value) => setState(() {
-                          _currency = value;
-                          final reference = widget.fx?.quote(value, _quoteTarget);
-                          _rateSource = reference?.source ?? 'manual';
-                          _rate.text = reference?.rate ?? '';
-                          if (reference != null) _rateDate.text = formatDate(reference.date);
-                          _dirty = true;
-                          _queueDraft();
-                        }),
-                ),
-                if (expense || budget)
-                  _select(
-                    'Categoria',
-                    _category,
-                    [
-                      if (budget) 'all',
-                      for (final category in ExpenseCategory.values) category.name,
-                    ],
-                    (value) => value == 'all'
-                        ? 'Orçamento geral'
-                        : ExpenseCategory.values.byName(value).label,
-                    _busy
-                        ? null
-                        : (value) => setState(() {
-                            _category = value;
-                            _dirty = true;
-                            _queueDraft();
-                          }),
-                  ),
-                const Text(
-                  'Digite valores sem separador de milhares. Ex.: 125,50. '
-                  'Trocar a moeda não converte valores.',
-                ),
-                const SizedBox(height: 8),
-                _field(
-                  _amount,
-                  expense
-                      ? 'Valor previsto (opcional)'
-                      : savings
-                      ? 'Valor da meta'
-                      : budget
-                      ? 'Limite'
-                      : 'Valor reembolsado',
-                  numeric: true,
-                ),
-                if (expense) ...[
-                  _field(
-                    _actual,
-                    'Valor realizado/contratado (opcional)',
-                    numeric: true,
-                  ),
-                  _field(_count, 'Número de parcelas', numeric: true),
-                  _paymentsEditor(),
-                  _quoteEditor(),
-                ],
-                if (expense || savings || transfer)
-                  _field(
-                    _date,
-                    expense
-                        ? 'Primeiro vencimento'
-                        : savings
-                        ? 'Prazo da meta'
-                        : 'Data do reembolso',
-                    hint: 'dd/mm/aaaa',
-                  ),
-                if (savings) _field(_saved, 'Valor já guardado', numeric: true),
-                if (expense || transfer)
-                  _select(
-                    transfer ? 'Quem enviou' : 'Quem pagou',
-                    _payer,
-                    _people,
-                    participantLabel,
-                    _busy
-                        ? null
-                        : (value) => setState(() {
-                            _payer = value;
-                            _dirty = true;
-                            _queueDraft();
-                          }),
-                  ),
-                if (transfer)
-                  _select(
-                    'Quem recebeu',
-                    _recipient,
-                    _people,
-                    participantLabel,
-                    _busy
-                        ? null
-                        : (value) => setState(() {
-                            _recipient = value;
-                            _dirty = true;
-                            _queueDraft();
-                          }),
-                  ),
-                if (expense) ...[
-                  Text(
-                    'Divisão da despesa',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Text(
-                    'Marque quem participa. Pesos iguais dividem igualmente; '
-                    'peso 2 representa o dobro da cota de peso 1.',
-                  ),
-                  for (final person in _people) ...[
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(participantLabel(person)),
-                      value: _weights.containsKey(person),
-                      onChanged: _busy
-                          ? null
-                          : (checked) => setState(() {
-                              if (checked == true) {
-                                _weights[person] = 1;
-                              } else {
-                                _weights.remove(person);
-                              }
-                              _dirty = true;
-                              _queueDraft();
-                            }),
-                    ),
-                    if (_weights.containsKey(person))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: TextFormField(
-                          key: ValueKey('weight-$person'),
-                          initialValue: _weights[person].toString(),
-                          enabled: !_busy,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Peso de ${participantLabel(person)} (1–100)',
-                          ),
-                          onChanged: (value) => setState(() {
-                            _weights[person] = int.tryParse(value) ?? 0;
-                            _dirty = true;
-                            _queueDraft();
-                            _queueDraft();
-                          }),
-                        ),
+          child: _restoring
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _field(_title, 'Nome do registro', limit: 120),
+                      _select<String>(
+                        'Moeda',
+                        _currency,
+                        currencyDigits.keys.toList(),
+                        (value) => value,
+                        _busy || _payments.isNotEmpty
+                            ? null
+                            : (value) => setState(() {
+                                _currency = value;
+                                final reference = widget.fx?.quote(
+                                  value,
+                                  _quoteTarget,
+                                );
+                                _rateSource = reference?.source ?? 'manual';
+                                _rate.text = reference?.rate ?? '';
+                                if (reference != null) {
+                                  _rateDate.text = formatDate(reference.date);
+                                }
+                                _dirty = true;
+                                _queueDraft();
+                              }),
                       ),
-                  ],
-                ],
-                if (_dirty && _aux != null && !_draftFailed)
-                  OutlinedButton(onPressed: _busy ? null : () async {
-                    setState(() => _busy = true);
-                    try {
-                      await _draftWrites;
-                      await _aux!.saveFinanceAux(widget.tripId, _draftKey, _draftData());
-                      if (mounted) _finish(null);
-                    } catch (_) {
-                      if (mounted) setState(() { _busy = false; _error = 'Não foi possível guardar o rascunho.'; });
-                    }
-                  }, child: const Text('Guardar rascunho e sair')),
-                if (_error != null)
-                  Text(
-                    _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      if (expense || budget)
+                        _select<String>(
+                          'Categoria',
+                          _category,
+                          [
+                            if (budget) 'all',
+                            for (final category in ExpenseCategory.values)
+                              category.name,
+                          ],
+                          (value) => value == 'all'
+                              ? 'Orçamento geral'
+                              : ExpenseCategory.values.byName(value).label,
+                          _busy
+                              ? null
+                              : (value) => setState(() {
+                                  _category = value;
+                                  _dirty = true;
+                                  _queueDraft();
+                                }),
+                        ),
+                      const Text(
+                        'Digite valores sem separador de milhares. Ex.: 125,50. '
+                        'Trocar a moeda não converte valores.',
+                      ),
+                      const SizedBox(height: 8),
+                      _field(
+                        _amount,
+                        expense
+                            ? 'Valor previsto (opcional)'
+                            : savings
+                            ? 'Valor da meta'
+                            : budget
+                            ? 'Limite'
+                            : 'Valor reembolsado',
+                        numeric: true,
+                      ),
+                      if (expense) ...[
+                        _field(
+                          _actual,
+                          'Valor realizado/contratado (opcional)',
+                          numeric: true,
+                        ),
+                        _field(_count, 'Número de parcelas', numeric: true),
+                        _paymentsEditor(),
+                        _quoteEditor(),
+                      ],
+                      if (expense || savings || transfer)
+                        _field(
+                          _date,
+                          expense
+                              ? 'Primeiro vencimento'
+                              : savings
+                              ? 'Prazo da meta'
+                              : 'Data do reembolso',
+                          hint: 'dd/mm/aaaa',
+                        ),
+                      if (savings)
+                        _field(_saved, 'Valor já guardado', numeric: true),
+                      if (expense || transfer)
+                        _select<String>(
+                          transfer ? 'Quem enviou' : 'Quem pagou',
+                          _payer,
+                          _people,
+                          participantLabel,
+                          _busy
+                              ? null
+                              : (value) => setState(() {
+                                  _payer = value;
+                                  _dirty = true;
+                                  _queueDraft();
+                                }),
+                        ),
+                      if (transfer)
+                        _select<String>(
+                          'Quem recebeu',
+                          _recipient,
+                          _people,
+                          participantLabel,
+                          _busy
+                              ? null
+                              : (value) => setState(() {
+                                  _recipient = value;
+                                  _dirty = true;
+                                  _queueDraft();
+                                }),
+                        ),
+                      if (expense) ...[
+                        Text(
+                          'Divisão da despesa',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const Text(
+                          'Marque quem participa. Pesos iguais dividem igualmente; '
+                          'peso 2 representa o dobro da cota de peso 1.',
+                        ),
+                        for (final person in _people) ...[
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(participantLabel(person)),
+                            value: _weights.containsKey(person),
+                            onChanged: _busy
+                                ? null
+                                : (checked) => setState(() {
+                                    if (checked == true) {
+                                      _weights[person] = 1;
+                                    } else {
+                                      _weights.remove(person);
+                                    }
+                                    _dirty = true;
+                                    _queueDraft();
+                                  }),
+                          ),
+                          if (_weights.containsKey(person))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: TextFormField(
+                                key: ValueKey('weight-$person'),
+                                initialValue: _weights[person].toString(),
+                                enabled: !_busy,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText:
+                                      'Peso de ${participantLabel(person)} (1–100)',
+                                ),
+                                onChanged: (value) => setState(() {
+                                  _weights[person] = int.tryParse(value) ?? 0;
+                                  _dirty = true;
+                                  _queueDraft();
+                                  _queueDraft();
+                                }),
+                              ),
+                            ),
+                        ],
+                      ],
+                      if (_dirty && _aux != null && !_draftFailed)
+                        OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  setState(() => _busy = true);
+                                  try {
+                                    await _draftWrites;
+                                    await _aux!.saveFinanceAux(
+                                      widget.tripId,
+                                      _draftKey,
+                                      _draftData(),
+                                    );
+                                    if (mounted) _finish(null);
+                                  } catch (_) {
+                                    if (mounted) {
+                                      setState(() {
+                                        _busy = false;
+                                        _error = 'Não foi possível guardar o rascunho.';
+                                      });
+                                    }
+                                  }
+                                },
+                          child: const Text('Guardar rascunho e sair'),
+                        ),
+                      if (_error != null)
+                        Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      if (_busy) const LinearProgressIndicator(),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: _busy || _draftFailed ? null : _save,
+                        child: const Text('Salvar registro'),
+                      ),
+                      if (widget.initial != null) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: _busy ? null : _delete,
+                          child: const Text('Excluir registro'),
+                        ),
+                      ],
+                    ],
                   ),
-                if (_busy) const LinearProgressIndicator(),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _busy || _draftFailed ? null : _save,
-                  child: const Text('Salvar registro'),
                 ),
-                if (widget.initial != null) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _delete,
-                    child: const Text('Excluir registro'),
-                  ),
-                ],
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -1106,7 +1388,12 @@ class _FinanceEditorState extends State<FinanceEditor> {
 }
 
 class _PaymentDialog extends StatefulWidget {
-  const _PaymentDialog({required this.currency, required this.count, required this.actual, required this.existing});
+  const _PaymentDialog({
+    required this.currency,
+    required this.count,
+    required this.actual,
+    required this.existing,
+  });
   final String currency;
   final int count;
   final int actual;
@@ -1119,38 +1406,75 @@ class _PaymentDialog extends StatefulWidget {
 class _PaymentDialogState extends State<_PaymentDialog> {
   int _index = 0;
   final _amount = TextEditingController();
-  final _date = TextEditingController(text: formatDate(civilIso(DateTime.now())));
+  final _date = TextEditingController(
+    text: formatDate(civilIso(DateTime.now())),
+  );
   String? _error;
 
-  int get _remaining => widget.actual ~/ widget.count +
+  int get _remaining =>
+      widget.actual ~/ widget.count +
       (_index < widget.actual % widget.count ? 1 : 0) -
-      widget.existing.where((p) => p.installment == _index).fold<int>(0, (sum,p) => sum + p.amount);
+      widget.existing
+          .where((p) => p.installment == _index)
+          .fold<int>(0, (sum, p) => sum + p.amount);
 
   @override
-  void dispose() { _amount.dispose(); _date.dispose(); super.dispose(); }
+  void dispose() {
+    _amount.dispose();
+    _date.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
     title: const Text('Registrar pagamento'),
-    content: Column(mainAxisSize: MainAxisSize.min, children: [
-      _select('Parcela', _index, List.generate(widget.count, (i) => i), (i) => '${i+1}', (i) => setState(() => _index = i)),
-      Text('Falta pagar: ${money(_remaining, widget.currency)}'),
-      TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Valor pago'), keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-      TextField(controller: _date, decoration: const InputDecoration(labelText: 'Data (dd/mm/aaaa)')),
-      if (_error != null) Text(_error!),
-    ]),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _select<int>(
+          'Parcela',
+          _index,
+          List.generate(widget.count, (i) => i),
+          (i) => '${i + 1}',
+          (i) => setState(() => _index = i),
+        ),
+        Text('Falta pagar: ${money(_remaining, widget.currency)}'),
+        TextField(
+          controller: _amount,
+          decoration: const InputDecoration(labelText: 'Valor pago'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+        TextField(
+          controller: _date,
+          decoration: const InputDecoration(labelText: 'Data (dd/mm/aaaa)'),
+        ),
+        if (_error != null) Text(_error!),
+      ],
+    ),
     actions: [
-      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
-      FilledButton(onPressed: () {
-        final amount = parseMoney(_amount.text, widget.currency);
-        final date = fromBrazilianDate(_date.text);
-        if (amount == null || amount <= 0 || amount > _remaining || date == null) {
-          setState(() => _error = 'Informe data e valor positivo até o saldo da parcela.');
-          return;
-        }
-        Navigator.of(context).pop(FinancePayment(_index, amount, date));
-      }, child: const Text('Adicionar')),
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final amount = parseMoney(_amount.text, widget.currency);
+          final date = fromBrazilianDate(_date.text);
+          if (amount == null ||
+              amount <= 0 ||
+              amount > _remaining ||
+              date == null) {
+            setState(
+              () => _error =
+                  'Informe data e valor positivo até o saldo da parcela.',
+            );
+            return;
+          }
+          Navigator.of(context).pop(FinancePayment(_index, amount, date));
+        },
+        child: const Text('Adicionar'),
+      ),
     ],
   );
 }

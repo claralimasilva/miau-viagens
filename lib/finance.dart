@@ -21,8 +21,13 @@ class FinancePayment {
 }
 
 class FxQuote {
-  const FxQuote({required this.from, required this.to, required this.rate,
-    required this.date, required this.source});
+  const FxQuote({
+    required this.from,
+    required this.to,
+    required this.rate,
+    required this.date,
+    required this.source,
+  });
 
   final String from;
   final String to;
@@ -30,41 +35,58 @@ class FxQuote {
   final String date;
   final String source;
 
-  bool get valid => currencyDigits.containsKey(from) &&
-      currencyDigits.containsKey(to) && from != to &&
-      rateParts(rate) != null && parseCivilDate(date) != null &&
+  bool get valid =>
+      currencyDigits.containsKey(from) &&
+      currencyDigits.containsKey(to) &&
+      from != to &&
+      rateParts(rate) != null &&
+      parseCivilDate(date) != null &&
       (source == 'manual' || source == 'ECB');
 
   int convert(int amount) {
     final parts = rateParts(rate)!;
-    final numerator = BigInt.from(amount) * parts.$1 * BigInt.from(currencyScale(to));
+    final numerator =
+        BigInt.from(amount) * parts.$1 * BigInt.from(currencyScale(to));
     final denominator = parts.$2 * BigInt.from(currencyScale(from));
     final result = (numerator + denominator ~/ BigInt.two) ~/ denominator;
-    if (result > BigInt.from(maxMoney)) throw RangeError('Conversão acima do limite');
+    if (result > BigInt.from(maxMoney)) {
+      throw RangeError('Conversão acima do limite');
+    }
     return result.toInt();
   }
 
   Map<String, String> toJson() => {
-    'from': from, 'to': to, 'rate': rate, 'date': date, 'source': source,
+    'from': from,
+    'to': to,
+    'rate': rate,
+    'date': date,
+    'source': source,
   };
 
   factory FxQuote.fromJson(Map<String, dynamic> json) => FxQuote(
-    from: json['from'] as String, to: json['to'] as String,
-    rate: json['rate'] as String, date: json['date'] as String,
+    from: json['from'] as String,
+    to: json['to'] as String,
+    rate: json['rate'] as String,
+    date: json['date'] as String,
     source: json['source'] as String,
   );
 }
 
 (BigInt, BigInt)? rateParts(String value) {
-  final match = RegExp(r'^(\d{1,7})(?:[,.](\d{1,12}))?$').firstMatch(value.trim());
+  final match = RegExp(r'^(\d{1,7})(?:[,.](\d{1,12}))?$')
+      .firstMatch(value.trim());
   if (match == null) return null;
   final fraction = match[2] ?? '';
   final denominator = BigInt.from(10).pow(fraction.length);
-  final numerator = BigInt.parse(match[1]!) * denominator + BigInt.parse(fraction.isEmpty ? '0' : fraction);
-  if (numerator <= BigInt.zero || numerator > denominator * BigInt.from(1000000)) return null;
+  final numerator =
+      BigInt.parse(match[1]!) * denominator +
+      BigInt.parse(fraction.isEmpty ? '0' : fraction);
+  if (numerator <= BigInt.zero ||
+      numerator > denominator * BigInt.from(1000000)) {
+    return null;
+  }
   return (numerator, denominator);
 }
-
 
 enum FinanceKind {
   expense('Despesas'),
@@ -219,15 +241,19 @@ class FinanceEntry {
   final String? importKey;
 
   int get committed => actual ?? amount;
-  int installmentAmount(int index) => committed ~/ installments +
-      (index < committed % installments ? 1 : 0);
+  int installmentAmount(int index) =>
+      committed ~/ installments + (index < committed % installments ? 1 : 0);
 
-  List<FinancePayment> get paymentHistory => payments ?? [
-    if (kind == FinanceKind.expense && actual != null)
-      for (var i = 0; i < paid; i++) FinancePayment(i, installmentAmount(i), null),
-  ];
+  List<FinancePayment> get paymentHistory =>
+      payments ??
+      [
+        if (kind == FinanceKind.expense && actual != null)
+          for (var i = 0; i < paid; i++)
+            FinancePayment(i, installmentAmount(i), null),
+      ];
 
-  int paidFor(int index) => paymentHistory.where((p) => p.installment == index)
+  int paidFor(int index) => paymentHistory
+      .where((p) => p.installment == index)
       .fold<int>(0, (sum, p) => sum + p.amount);
 
   int get paidAmount => kind != FinanceKind.expense || actual == null
@@ -295,7 +321,9 @@ class FinanceEntry {
       }
     }
     if (quote != null) {
-      if (!quote!.valid || quote!.from != currency) return 'Cotação inválida ou incompatível com a moeda.';
+      if (!quote!.valid || quote!.from != currency) {
+        return 'Cotação inválida ou incompatível com a moeda.';
+      }
       try {
         quote!.convert(amount);
         quote!.convert(actual ?? 0);
@@ -303,19 +331,32 @@ class FinanceEntry {
         return 'Valor convertido acima do limite.';
       }
     }
-    if (importKey != null && (kind != FinanceKind.expense || !RegExp(r'^[a-f0-9]{64}$').hasMatch(importKey!))) {
+    if (importKey != null &&
+        (kind != FinanceKind.expense ||
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(importKey!))) {
       return 'Identificador de importação inválido.';
     }
     if (payments != null) {
-      if (kind != FinanceKind.expense || (actual == null && payments!.isNotEmpty) || paid != 0 || payments!.length > 1000) {
+      if (kind != FinanceKind.expense ||
+          (actual == null && payments!.isNotEmpty) ||
+          paid != 0 ||
+          payments!.length > 1000) {
         return 'Revise o histórico de pagamentos.';
       }
       final totals = <int, int>{};
       for (final payment in payments!) {
-        if (payment.installment < 0 || payment.installment >= installments || payment.amount <= 0 || payment.amount > maxMoney || (payment.date != null && parseCivilDate(payment.date!) == null)) {
+        if (payment.installment < 0 ||
+            payment.installment >= installments ||
+            payment.amount <= 0 ||
+            payment.amount > maxMoney ||
+            (payment.date != null && parseCivilDate(payment.date!) == null)) {
           return 'Pagamento inválido.';
         }
-        totals.update(payment.installment, (sum) => sum + payment.amount, ifAbsent: () => payment.amount);
+        totals.update(
+          payment.installment,
+          (sum) => sum + payment.amount,
+          ifAbsent: () => payment.amount,
+        );
       }
       if (totals.entries.any((e) => e.value > installmentAmount(e.key))) {
         return 'Um pagamento excede o valor da parcela. Revise o histórico.';
@@ -378,8 +419,14 @@ class FinanceEntry {
       weights: Map<String, int>.from(json['weights'] as Map),
       recipient: json['recipient'] as String?,
       saved: json['saved'] as int,
-      payments: (json['payments'] as List?)?.map((p) => FinancePayment.fromJson(Map<String, dynamic>.from(p as Map))).toList(),
-      quote: json['quote'] == null ? null : FxQuote.fromJson(Map<String, dynamic>.from(json['quote'] as Map)),
+      payments: (json['payments'] as List?)
+          ?.map(
+            (p) => FinancePayment.fromJson(Map<String, dynamic>.from(p as Map)),
+          )
+          .toList(),
+      quote: json['quote'] == null
+          ? null
+          : FxQuote.fromJson(Map<String, dynamic>.from(json['quote'] as Map)),
       importKey: json['importKey'] as String?,
     );
   }
@@ -393,11 +440,16 @@ abstract interface class FinanceStore {
 
 abstract interface class FinanceAuxStore {
   Future<Map<String, dynamic>?> loadFinanceAux(int tripId, String key);
-  Future<void> saveFinanceAux(int tripId, String key, Map<String, Object?> data);
+  Future<void> saveFinanceAux(
+    int tripId,
+    String key,
+    Map<String, Object?> data,
+  );
   Future<void> clearFinanceAux(int tripId, String key);
 }
 
-String financeDraftKey(FinanceKind kind, int? id) => 'draft:${kind.name}:${id ?? 'new'}';
+String financeDraftKey(FinanceKind kind, int? id) =>
+    'draft:${kind.name}:${id ?? 'new'}';
 
 String installmentDate(String first, int offset) {
   final date = parseCivilDate(first)!;
@@ -439,9 +491,7 @@ Map<String, int> splitAmount(int amount, Map<String, int> weights) {
   final keys = weights.keys.toList()..sort();
   final total = weights.values.fold<int>(0, (sum, weight) => sum + weight);
   if (total <= 0) throw ArgumentError('Cotas vazias');
-  final shares = {
-    for (final key in keys) key: amount * weights[key]! ~/ total,
-  };
+  final shares = {for (final key in keys) key: amount * weights[key]! ~/ total};
   final left = amount - shares.values.fold<int>(0, (a, b) => a + b);
   keys.sort((a, b) {
     final remainder = (amount * weights[b]! % total).compareTo(
@@ -517,11 +567,15 @@ class ConsolidatedFinance {
       if (entry.kind != FinanceKind.expense) continue;
       final quote = entry.quote;
       if (entry.currency != currency &&
-          (quote == null || !quote.valid || quote.to != currency || quote.from != entry.currency)) {
+          (quote == null ||
+              !quote.valid ||
+              quote.to != currency ||
+              quote.from != entry.currency)) {
         missing++;
         continue;
       }
-      int convert(int value) => entry.currency == currency ? value : quote!.convert(value);
+      int convert(int value) =>
+          entry.currency == currency ? value : quote!.convert(value);
       included++;
       planned += convert(entry.amount);
       actual += convert(entry.actual ?? 0);

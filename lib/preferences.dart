@@ -381,10 +381,9 @@ class LocalDatabase extends GeneratedDatabase
         'DELETE FROM itinerary_activities WHERE trip_id=?',
         [id],
       );
-      await customStatement(
-        'DELETE FROM finance_entries WHERE trip_id=?',
-        [id],
-      );
+      await customStatement('DELETE FROM finance_entries WHERE trip_id=?', [
+        id,
+      ]);
       await customStatement('DELETE FROM finance_aux WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
@@ -616,11 +615,13 @@ class LocalDatabase extends GeneratedDatabase
           'INSERT INTO finance_entries(kind,currency,category,payload,import_key,trip_id) VALUES(?,?,?,?,?,?)',
           [...values, entry.tripId],
         );
-        final row = await customSelect(
-          'SELECT last_insert_rowid() AS id',
-        ).getSingle();
+        final row = await customSelect('SELECT last_insert_rowid() AS id')
+            .getSingle();
         if (entry.importKey == null) {
-          await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [entry.tripId, financeDraftKey(entry.kind, null)]);
+          await customStatement(
+            'DELETE FROM finance_aux WHERE trip_id=? AND key=?',
+            [entry.tripId, financeDraftKey(entry.kind, null)],
+          );
         }
         return entry.withId(row.read<int>('id'));
       }
@@ -635,7 +636,10 @@ class LocalDatabase extends GeneratedDatabase
         updates: const {},
       );
       if (changed != 1) throw StateError('Registro não encontrado');
-      await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [entry.tripId, financeDraftKey(entry.kind, entry.id)]);
+      await customStatement(
+        'DELETE FROM finance_aux WHERE trip_id=? AND key=?',
+        [entry.tripId, financeDraftKey(entry.kind, entry.id)],
+      );
       return entry;
     });
   }
@@ -643,37 +647,62 @@ class LocalDatabase extends GeneratedDatabase
   @override
   Future<void> deleteFinance(int tripId, int id) async {
     await transaction(() async {
-    final changed = await customUpdate(
-      'DELETE FROM finance_entries WHERE trip_id=? AND id=?',
-      variables: [Variable<int>(tripId), Variable<int>(id)],
-      updates: const {},
-    );
-    if (changed != 1) throw StateError('Registro não encontrado');
-    for (final kind in FinanceKind.values) {
-      await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [tripId, financeDraftKey(kind, id)]);
-    }
+      final changed = await customUpdate(
+        'DELETE FROM finance_entries WHERE trip_id=? AND id=?',
+        variables: [Variable<int>(tripId), Variable<int>(id)],
+        updates: const {},
+      );
+      if (changed != 1) throw StateError('Registro não encontrado');
+      for (final kind in FinanceKind.values) {
+        await customStatement(
+          'DELETE FROM finance_aux WHERE trip_id=? AND key=?',
+          [tripId, financeDraftKey(kind, id)],
+        );
+      }
     });
   }
 
   @override
   Future<Map<String, dynamic>?> loadFinanceAux(int tripId, String key) async {
-    final row = await customSelect('SELECT payload FROM finance_aux WHERE trip_id=? AND key=?', variables: [Variable<int>(tripId), Variable<String>(key)]).getSingleOrNull();
-    return row == null ? null : Map<String, dynamic>.from(jsonDecode(row.read<String>('payload')) as Map);
+    final row = await customSelect(
+      'SELECT payload FROM finance_aux WHERE trip_id=? AND key=?',
+      variables: [Variable<int>(tripId), Variable<String>(key)],
+    ).getSingleOrNull();
+    return row == null
+        ? null
+        : Map<String, dynamic>.from(
+            jsonDecode(row.read<String>('payload')) as Map,
+          );
   }
 
   @override
-  Future<void> saveFinanceAux(int tripId, String key, Map<String, Object?> data) async {
+  Future<void> saveFinanceAux(
+    int tripId,
+    String key,
+    Map<String, Object?> data,
+  ) async {
     final payload = jsonEncode(data);
-    if (key.length > 100 || payload.length > 262144) throw ArgumentError('Dados auxiliares muito grandes');
+    if (key.length > 100 || payload.length > 262144) {
+      throw ArgumentError('Dados auxiliares muito grandes');
+    }
     await transaction(() async {
-      final parent = await customSelect('SELECT id FROM trips WHERE id=?', variables: [Variable<int>(tripId)]).getSingleOrNull();
+      final parent = await customSelect(
+        'SELECT id FROM trips WHERE id=?',
+        variables: [Variable<int>(tripId)],
+      ).getSingleOrNull();
       if (parent == null) throw StateError('Viagem não encontrada');
-      await customStatement('INSERT INTO finance_aux(trip_id,key,payload) VALUES(?,?,?) ON CONFLICT(trip_id,key) DO UPDATE SET payload=excluded.payload', [tripId,key,payload]);
+      await customStatement(
+        'INSERT INTO finance_aux(trip_id,key,payload) VALUES(?,?,?) ON CONFLICT(trip_id,key) DO UPDATE SET payload=excluded.payload',
+        [tripId, key, payload],
+      );
     });
   }
 
   @override
   Future<void> clearFinanceAux(int tripId, String key) async {
-    await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [tripId,key]);
+    await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [
+      tripId,
+      key,
+    ]);
   }
 }

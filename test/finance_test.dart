@@ -218,58 +218,61 @@ void main() {
     expect((await db.listFinance(other.id!)).length, 1);
   });
 
-  test('migração v3 preserva viagem, roteiro, preferências e rascunho', () async {
-    final dir = await Directory.systemTemp.createTemp('finance-v3');
-    final file = File('${dir.path}/db.sqlite');
-    final covers = Directory('${dir.path}/covers');
-    final legacy = LegacyV3Database(
-      NativeDatabase(file),
-      coverDirectory: covers,
-    );
-    final trip = await legacy.saveTrip(
-      Trip(
-        title: 'Férias',
-        destination: 'Lisboa',
-        country: 'Portugal',
-        kind: TripKind.international,
-        status: TripStatus.planning,
-        cover: Uint8List.fromList([1, 2, 3]),
-      ),
-    );
-    await legacy.save(
-      const Preferences(welcomed: true, appearance: Appearance.night),
-    );
-    await legacy.saveDraft(
-      trip.id,
-      TripDraft(fields: {'title': 'Rascunho'}, cover: trip.cover),
-    );
-    final activity = await legacy.saveActivity(
-      ItineraryActivity(
-        tripId: trip.id!,
-        day: '2027-07-10',
-        title: 'Museu',
-        kind: ActivityKind.attraction,
-      ),
-    );
-    await legacy.close();
-    var db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
-    try {
-      expect((await db.load()).appearance, Appearance.night);
-      expect((await db.listTrips()).single.cover, [1, 2, 3]);
-      expect((await db.loadDraft(trip.id))?.fields['title'], 'Rascunho');
-      expect((await db.listActivities(trip.id!)).single.id, activity.id);
-      expect(await db.listFinance(trip.id!), isEmpty);
-      final saved = await db.saveFinance(expense(trip.id!));
-      await db.close();
-      db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
-      final restored = (await db.listFinance(trip.id!)).single;
-      expect(restored.id, saved.id);
-      expect(restored.paidAmount, 6668);
-      expect((await db.listActivities(trip.id!)).single.title, 'Museu');
-      expect((await db.loadDraft(trip.id))?.cover, [1, 2, 3]);
-    } finally {
-      await db.close();
-      await dir.delete(recursive: true);
-    }
-  });
+  test(
+    'migração v3 preserva viagem, roteiro, preferências e rascunho',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('finance-v3');
+      final file = File('${dir.path}/db.sqlite');
+      final covers = Directory('${dir.path}/covers');
+      final legacy = LegacyV3Database(
+        NativeDatabase(file),
+        coverDirectory: covers,
+      );
+      final trip = await legacy.saveTrip(
+        Trip(
+          title: 'Férias',
+          destination: 'Lisboa',
+          country: 'Portugal',
+          kind: TripKind.international,
+          status: TripStatus.planning,
+          cover: Uint8List.fromList([1, 2, 3]),
+        ),
+      );
+      await legacy.save(
+        const Preferences(welcomed: true, appearance: Appearance.night),
+      );
+      await legacy.saveDraft(
+        trip.id,
+        TripDraft(fields: {'title': 'Rascunho'}, cover: trip.cover),
+      );
+      final activity = await legacy.saveActivity(
+        ItineraryActivity(
+          tripId: trip.id!,
+          day: '2027-07-10',
+          title: 'Museu',
+          kind: ActivityKind.attraction,
+        ),
+      );
+      await legacy.close();
+      var db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+      try {
+        expect((await db.load()).appearance, Appearance.night);
+        expect((await db.listTrips()).single.cover, [1, 2, 3]);
+        expect((await db.loadDraft(trip.id))?.fields['title'], 'Rascunho');
+        expect((await db.listActivities(trip.id!)).single.id, activity.id);
+        expect(await db.listFinance(trip.id!), isEmpty);
+        final saved = await db.saveFinance(expense(trip.id!));
+        await db.close();
+        db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+        final restored = (await db.listFinance(trip.id!)).single;
+        expect(restored.id, saved.id);
+        expect(restored.paidAmount, 6668);
+        expect((await db.listActivities(trip.id!)).single.title, 'Museu');
+        expect((await db.loadDraft(trip.id))?.cover, [1, 2, 3]);
+      } finally {
+        await db.close();
+        await dir.delete(recursive: true);
+      }
+    },
+  );
 }
