@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
+import 'cover_cloud_ui.dart';
 import 'preferences.dart';
 import 'trip_pages.dart';
 import 'trips.dart';
@@ -222,14 +223,15 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       if (!mounted || result == null) return;
       setState(() {
         final updated = result.trip;
-        _trips = [
-          for (final existing in _trips!)
-            if (existing.id != (updated?.id ?? result.deletedId)) existing,
-          if (updated != null) updated,
-        ]..sort((a, b) {
-          final date = (a.start ?? '9999').compareTo(b.start ?? '9999');
-          return date == 0 ? a.id!.compareTo(b.id!) : date;
-        });
+        _trips =
+            [
+              for (final existing in _trips!)
+                if (existing.id != (updated?.id ?? result.deletedId)) existing,
+              if (updated != null) updated,
+            ]..sort((a, b) {
+              final date = (a.start ?? '9999').compareTo(b.start ?? '9999');
+              return date == 0 ? a.id!.compareTo(b.id!) : date;
+            });
       });
       _checkDate();
     } finally {
@@ -335,8 +337,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     children: [
                       _Empty(
                         title: 'Nenhum lugar salvo',
-                        description:
-                            'Mapas e favoritos serão disponibilizados no Batch 7.',
+                        description: 'Mapas e favoritos serão disponibilizados no Batch 7.',
                       ),
                     ],
                   ),
@@ -462,6 +463,8 @@ class _Settings extends StatelessWidget {
           ),
         const Divider(),
         const UpdateSettings(),
+        const Divider(),
+        const CoverCloudSettings(),
         const Divider(),
         const Text('Modo visitante · Dados neste aparelho'),
         const Text('Desenvolvido por: Clara Cavalcante'),

@@ -32,6 +32,16 @@ provider = """
 """
 assert text.count("</application>") == 1
 text = text.replace("</application>", provider + "    </application>", 1)
+assert text.count("</activity>") == 1
+text = text.replace("</activity>", """
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="miau-conta.vercel.app"
+                    android:path="/callback/miau-viagens" />
+            </intent-filter>
+        </activity>""", 1)
 ET.fromstring(text)
 manifest.write_text(text)
 
@@ -47,15 +57,48 @@ kotlin.write_text(
     """package br.com.miau.viagens
 
 import android.content.Intent
+import android.net.Uri
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var covers: CoverPicker? = null
+    private var callback: String? = null
+    private var accountChannel: MethodChannel? = null
+    private fun captureCallback(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "https" && uri.host == "miau-conta.vercel.app" &&
+            uri.path == "/callback/miau-viagens" && uri.port == -1 &&
+            uri.userInfo == null && uri.fragment == null) {
+            callback = uri.toString()
+            accountChannel?.invokeMethod("callbackReady", null)
+            intent.data = null
+        }
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        captureCallback(intent)
+    }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        captureCallback(intent)
+        accountChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.miau.viagens/cover-account")
+        accountChannel?.setMethodCallHandler { call, result ->
+            when(call.method) {
+                "takeCallback" -> { val value = callback; callback = null; result.success(value) }
+                "open" -> try {
+                    val uri = Uri.parse(call.arguments as String)
+                    require(uri.scheme == "https" && uri.host == "gpdlrimrskohvgcanuod.supabase.co" &&
+                        uri.path == "/auth/v1/oauth/authorize" && uri.port == -1 && uri.userInfo == null)
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    result.success(null)
+                } catch (_: Exception) { result.error("open", "Não foi possível abrir o acesso.", null) }
+                else -> result.notImplemented()
+            }
+        }
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (covers?.onActivityResult(requestCode, resultCode, data) != true) {
@@ -76,7 +119,7 @@ shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_path
 
 gradle = app / "build.gradle.kts"
 gradle_text = gradle.read_text()
-dependency = 'implementation("androidx.core:core:1.15.0")'
+dependency = 'implementation("androidx.core:core:1.15.0")\n    implementation("androidx.exifinterface:exifinterface:1.4.2")'
 assert dependency not in gradle_text
 if re.search(r"(?m)^dependencies\s*\{", gradle_text):
     gradle_text = re.sub(

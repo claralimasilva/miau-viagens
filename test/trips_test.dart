@@ -1,7 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miau_viagens/preferences.dart';
@@ -79,57 +78,98 @@ void main() {
     expect(countdown(future, today), 'Faltam 9 dias');
   });
 
-  test('migração v1 mantém preferências e viagens persistem após reabrir', () async {
-    final directory = await Directory.systemTemp.createTemp('trip-migration');
-    final file = File('${directory.path}/travel.sqlite');
-    final old = LegacyDatabase(NativeDatabase(file));
-    await old.save(
-      const Preferences(
-        welcomed: true,
-        appearance: Appearance.night,
-        palette: 'lavender',
-        tab: 1,
-      ),
-    );
-    await old.close();
-    var database = LocalDatabase(NativeDatabase(file));
-    try {
-      final preferences = await database.load();
-      expect(preferences.welcomed, isTrue);
-      expect(preferences.appearance, Appearance.night);
-      expect(preferences.tab, 1);
-      expect(await database.listTrips(), isEmpty);
-      final trip = await database.saveTrip(sample());
-      final saved = await database.saveTrip(
-        Trip(
-          id: trip.id,
-          title: 'Alterada',
-          destination: 'Tallinn',
-          country: 'Estônia',
-          kind: TripKind.international,
-          status: TripStatus.confirmed,
-          start: trip.start,
-          end: trip.end,
-          cover: Uint8List.fromList([1, 2, 3]),
+  test(
+    'migração v1 mantém preferências e viagens persistem após reabrir',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('trip-migration');
+      final file = File('${directory.path}/travel.sqlite');
+      final old = LegacyDatabase(NativeDatabase(file));
+      await old.save(
+        const Preferences(
+          welcomed: true,
+          appearance: Appearance.night,
+          palette: 'lavender',
+          tab: 1,
         ),
       );
-      expect(saved.id, trip.id);
-      await database.close();
-      database = LocalDatabase(NativeDatabase(file));
-      final reopened = (await database.listTrips()).single;
-      expect(reopened.title, 'Alterada');
-      expect(reopened.cover, [1, 2, 3]);
-      expect((await database.load()).palette, 'lavender');
-      await expectLater(
-        database.saveTrip(sample(start: '2027-08-01').withId(trip.id!)),
-        throwsArgumentError,
+      await old.close();
+      var database = LocalDatabase(
+        NativeDatabase(file),
+        coverDirectory: Directory("${directory.path}/covers"),
       );
-      expect((await database.listTrips()).single.title, 'Alterada');
-      await database.deleteTrip(trip.id!);
-      expect(await database.listTrips(), isEmpty);
+      try {
+        final preferences = await database.load();
+        expect(preferences.welcomed, isTrue);
+        expect(preferences.appearance, Appearance.night);
+        expect(preferences.tab, 1);
+        expect(await database.listTrips(), isEmpty);
+        final trip = await database.saveTrip(sample());
+        final saved = await database.saveTrip(
+          Trip(
+            id: trip.id,
+            title: 'Alterada',
+            destination: 'Tallinn',
+            country: 'Estônia',
+            kind: TripKind.international,
+            status: TripStatus.confirmed,
+            start: trip.start,
+            end: trip.end,
+            cover: Uint8List.fromList([1, 2, 3]),
+          ),
+        );
+        expect(saved.id, trip.id);
+        await database.close();
+        database = LocalDatabase(
+          NativeDatabase(file),
+          coverDirectory: Directory("${directory.path}/covers"),
+        );
+        final reopened = (await database.listTrips()).single;
+        expect(reopened.title, 'Alterada');
+        expect(reopened.cover, [1, 2, 3]);
+        expect((await database.load()).palette, 'lavender');
+        await expectLater(
+          database.saveTrip(sample(start: '2027-08-01').withId(trip.id!)),
+          throwsArgumentError,
+        );
+        expect((await database.listTrips()).single.title, 'Alterada');
+        await database.deleteTrip(trip.id!);
+        expect(await database.listTrips(), isEmpty);
+      } finally {
+        await database.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+  test('rascunho e foto em arquivo local sobrevivem ao encerramento', () async {
+    final dir = await Directory.systemTemp.createTemp('viagens-draft');
+    final dbFile = File('${dir.path}/db.sqlite');
+    final covers = Directory('${dir.path}/covers');
+    var db = LocalDatabase(NativeDatabase(dbFile), coverDirectory: covers);
+    try {
+      await db.saveDraft(
+        null,
+        TripDraft(
+          fields: {'title': 'Viagem em edição', 'start': '12/'},
+          cover: Uint8List.fromList([4, 5, 6]),
+        ),
+      );
+      final rows = await db
+          .customSelect('SELECT fields,cover_digest FROM trip_drafts')
+          .get();
+      expect(rows.single.read<String>('cover_digest').length, 64);
+      expect(await covers.list().length, 1);
+      await db.close();
+      db = LocalDatabase(NativeDatabase(dbFile), coverDirectory: covers);
+      final restored = await db.loadDraft(null);
+      expect(restored?.fields['title'], 'Viagem em edição');
+      expect(restored?.fields['start'], '12/');
+      expect(restored?.cover, [4, 5, 6]);
+      await db.clearDraft(null);
+      expect(await db.loadDraft(null), isNull);
+      expect(await covers.list().length, 0);
     } finally {
-      await database.close();
-      await directory.delete(recursive: true);
+      await db.close();
+      await dir.delete(recursive: true);
     }
   });
 }

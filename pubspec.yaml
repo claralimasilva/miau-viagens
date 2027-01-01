@@ -13,6 +13,8 @@ dependencies:
     git:
       url: https://github.com/claralimasilva/miau-sdk.git
       ref: 712668e8bbfe3070709da05e80efa31995450626
+  crypto: 3.0.8
+  flutter_secure_storage: 9.2.4
   drift: ^2.28.0
   path_provider: ^2.1.5
   path: ^1.9.1

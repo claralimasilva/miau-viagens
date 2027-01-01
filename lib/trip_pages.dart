@@ -1,10 +1,12 @@
 import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'trips.dart';
+import 'cover_cloud_ui.dart';
 
 typedef CoverPicker = Future<Uint8List?> Function();
 
@@ -93,7 +95,10 @@ class TripSummary extends StatelessWidget {
             if (trip.start != null) ...[
               Text('${formatDate(trip.start)} a ${formatDate(trip.end)}'),
               if (trip.status.active)
-                Text(countdown(trip, today), style: theme.textTheme.titleMedium),
+                Text(
+                  countdown(trip, today),
+                  style: theme.textTheme.titleMedium,
+                ),
             ] else
               const Text('Datas a definir'),
             Text(
@@ -192,9 +197,8 @@ class _TripsPageState extends State<TripsPage> {
                 ChoiceChip(
                   label: Text(status.label),
                   selected: _filter == status,
-                  onSelected: (selected) => setState(
-                    () => _filter = selected ? status : null,
-                  ),
+                  onSelected: (selected) =>
+                      setState(() => _filter = selected ? status : null),
                 ),
             ],
           ),
@@ -239,7 +243,7 @@ class TripEditor extends StatefulWidget {
   State<TripEditor> createState() => _TripEditorState();
 }
 
-class _TripEditorState extends State<TripEditor> {
+class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
   final _form = GlobalKey<FormState>();
   late final _title = TextEditingController(text: widget.trip?.title);
   late final _destination = TextEditingController(
@@ -266,9 +270,91 @@ class _TripEditorState extends State<TripEditor> {
   bool _allowPop = false;
   bool _confirming = false;
   String? _error;
+  bool _restoring = false;
+  bool _draftFailed = false;
+  Future<void> _draftWrites = Future.value();
+  TripDraftStore? get _drafts =>
+      widget.store is TripDraftStore ? widget.store as TripDraftStore : null;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (_drafts != null) {
+      _restoring = true;
+      _restoreDraft();
+    }
+  }
+
+  Future<void> _restoreDraft() async {
+    try {
+      final draft = await _drafts?.loadDraft(widget.trip?.id);
+      if (!mounted) return;
+      if (draft != null) {
+        final m = draft.fields;
+        _title.text = m['title'] ?? '';
+        _destination.text = m['destination'] ?? '';
+        _country.text = m['country'] ?? 'Brasil';
+        _start.text = m['start'] ?? '';
+        _end.text = m['end'] ?? '';
+        _companions.text = m['companions'] ?? '';
+        _kind = TripKind.values.byName(m['kind']!);
+        _status = TripStatus.values.byName(m['status']!);
+        _style = CoverStyle.values.byName(m['style']!);
+        _cover = draft.cover;
+        _dirty = true;
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _draftFailed = true;
+          _error = 'Rascunho não pôde ser aberto. Nenhum dado foi apagado.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _restoring = false);
+    }
+  }
+
+  TripDraft _snapshotDraft() => TripDraft(
+    fields: {
+      'title': _title.text,
+      'destination': _destination.text,
+      'country': _country.text,
+      'start': _start.text,
+      'end': _end.text,
+      'companions': _companions.text,
+      'kind': _kind.name,
+      'status': _status.name,
+      'style': _style.name,
+    },
+    cover: _cover,
+  );
+  void _queueDraft() {
+    if (_drafts == null || _restoring || _draftFailed || !_dirty) return;
+    final draft = _snapshotDraft();
+    _draftWrites = _draftWrites
+        .then((_) => _drafts!.saveDraft(widget.trip?.id, draft))
+        .catchError((Object _) {
+          if (mounted) {
+            setState(
+              () => _error = 'Não foi possível guardar o rascunho. Salve a viagem antes de sair.',
+            );
+          }
+        });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _queueDraft();
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _title.dispose();
     _destination.dispose();
     _country.dispose();
@@ -279,7 +365,9 @@ class _TripEditorState extends State<TripEditor> {
   }
 
   void _changed() {
+    if (_restoring || _draftFailed) return;
     if (!_dirty) setState(() => _dirty = true);
+    _queueDraft();
   }
 
   Future<void> _leave() async {
@@ -293,7 +381,11 @@ class _TripEditorState extends State<TripEditor> {
             'As alterações ainda não salvas serão descartadas.',
             'Descartar',
           );
-      if (leave && mounted) _finish(null);
+      if (leave && mounted) {
+        await _draftWrites;
+        if (!_draftFailed) await _drafts?.clearDraft(widget.trip?.id);
+        if (mounted) _finish(null);
+      }
     } finally {
       _confirming = false;
     }
@@ -329,12 +421,17 @@ class _TripEditorState extends State<TripEditor> {
   }
 
   Future<void> _pick() async {
-    if (_busy) return;
+    if (_busy || _restoring || _draftFailed) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      // Commit entered fields before launching Android's document selector.
+      if (_drafts != null) {
+        await _draftWrites;
+        await _drafts!.saveDraft(widget.trip?.id, _snapshotDraft());
+      }
       final bytes = await widget.pickCover();
       if (!mounted || bytes == null) return;
       if (bytes.isEmpty || bytes.length > maxCoverBytes) {
@@ -344,6 +441,8 @@ class _TripEditorState extends State<TripEditor> {
         _cover = bytes;
         _dirty = true;
       });
+      _queueDraft();
+      await _draftWrites;
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -356,7 +455,7 @@ class _TripEditorState extends State<TripEditor> {
   }
 
   Future<void> _save() async {
-    if (_busy || _confirming) return;
+    if (_busy || _confirming || _restoring || _draftFailed) return;
     if (!_form.currentState!.validate()) {
       setState(() => _error = 'Revise os campos indicados antes de salvar.');
       return;
@@ -391,6 +490,7 @@ class _TripEditorState extends State<TripEditor> {
       _error = null;
     });
     try {
+      await _draftWrites;
       final saved = await widget.store.saveTrip(trip);
       if (mounted) _finish(TripChange.saved(saved));
     } catch (_) {
@@ -419,6 +519,7 @@ class _TripEditorState extends State<TripEditor> {
       _error = null;
     });
     try {
+      await _draftWrites;
       await widget.store.deleteTrip(widget.trip!.id!);
       if (mounted) _finish(TripChange.deleted(widget.trip!.id));
     } catch (_) {
@@ -467,6 +568,34 @@ class _TripEditorState extends State<TripEditor> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.trip != null;
+    if (_restoring || _draftFailed) {
+      return Scaffold(
+        appBar: AppBar(title: Text(editing ? 'Editar viagem' : 'Nova viagem')),
+        body: Center(
+          child: _restoring
+              ? const CircularProgressIndicator()
+              : Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error ?? 'Não foi possível abrir o rascunho.'),
+                      OutlinedButton(
+                        onPressed: () {
+                          setState(() {
+                            _restoring = true;
+                            _draftFailed = false;
+                          });
+                          _restoreDraft();
+                        },
+                        child: const Text('Tentar novamente'),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      );
+    }
     return PopScope<TripChange>(
       canPop: _allowPop || (!_dirty && !_busy),
       onPopInvokedWithResult: (didPop, _) {
@@ -484,6 +613,19 @@ class _TripEditorState extends State<TripEditor> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TripCover(style: _style, image: _cover, height: 140),
+                  CloudCoverActions(
+                    cover: _cover,
+                    disabled: _busy,
+                    onSelected: (value) {
+                      if (!mounted || _busy) return;
+                      setState(() {
+                        _cover = value;
+                        _dirty = true;
+                      });
+                      _queueDraft();
+                    },
+                  ),
+
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -495,11 +637,14 @@ class _TripEditorState extends State<TripEditor> {
                           selected: _style == style && _cover == null,
                           onSelected: _busy
                               ? null
-                              : (_) => setState(() {
-                                  _style = style;
-                                  _cover = null;
-                                  _dirty = true;
-                                }),
+                              : (_) {
+                                  setState(() {
+                                    _style = style;
+                                    _cover = null;
+                                    _dirty = true;
+                                  });
+                                  _queueDraft();
+                                },
                         ),
                     ],
                   ),
@@ -533,10 +678,13 @@ class _TripEditorState extends State<TripEditor> {
                           selected: _kind == kind,
                           onSelected: _busy
                               ? null
-                              : (_) => setState(() {
-                                  _kind = kind;
-                                  _dirty = true;
-                                }),
+                              : (_) {
+                                  setState(() {
+                                    _kind = kind;
+                                    _dirty = true;
+                                  });
+                                  _queueDraft();
+                                },
                         ),
                     ],
                   ),
@@ -558,10 +706,13 @@ class _TripEditorState extends State<TripEditor> {
                           selected: _status == status,
                           onSelected: _busy
                               ? null
-                              : (_) => setState(() {
-                                  _status = status;
-                                  _dirty = true;
-                                }),
+                              : (_) {
+                                  setState(() {
+                                    _status = status;
+                                    _dirty = true;
+                                  });
+                                  _queueDraft();
+                                },
                         ),
                     ],
                   ),

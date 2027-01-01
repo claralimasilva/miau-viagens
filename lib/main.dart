@@ -31,6 +31,7 @@ class _BootstrapState extends State<Bootstrap> {
       NativeDatabase.createInBackground(
         File(path.join(directory.path, 'miau_viagens.sqlite')),
       ),
+      coverDirectory: Directory(path.join(directory.path, 'trip-covers')),
     );
     try {
       final preferences = await database.load();

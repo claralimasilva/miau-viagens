@@ -11,8 +11,7 @@ enum TripStatus {
   const TripStatus(this.label);
   final String label;
 
-  bool get active =>
-      this == planning || this == confirmed || this == underway;
+  bool get active => this == planning || this == confirmed || this == underway;
 }
 
 enum TripKind {
@@ -142,6 +141,18 @@ String normalizedSearch(String input) {
       .join();
 }
 
+class TripDraft {
+  const TripDraft({required this.fields, this.cover});
+  final Map<String, String> fields;
+  final Uint8List? cover;
+}
+
+abstract interface class TripDraftStore {
+  Future<TripDraft?> loadDraft(int? tripId);
+  Future<void> saveDraft(int? tripId, TripDraft draft);
+  Future<void> clearDraft(int? tripId);
+}
+
 abstract interface class TripStore {
   Future<List<Trip>> listTrips();
   Future<Trip> saveTrip(Trip trip);
@@ -163,9 +174,7 @@ DateTime? parseCivilDate(String value) {
 }
 
 String? fromBrazilianDate(String input) {
-  final match = RegExp(
-    r'^(\d{2})/(\d{2})/(\d{4})$',
-  ).firstMatch(input.trim());
+  final match = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(input.trim());
   if (match == null) return null;
   final iso = '${match[3]}-${match[2]}-${match[1]}';
   return parseCivilDate(iso) == null ? null : iso;

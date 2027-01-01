@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import androidx.exifinterface.media.ExifInterface;
+import java.io.ByteArrayInputStream;
 import android.net.Uri;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -102,13 +105,21 @@ public final class CoverPicker {
         }
         Bitmap bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.length, options);
         if (bitmap == null) throw new IllegalArgumentException();
+        Bitmap oriented = bitmap;
         try (ByteArrayOutputStream compressed = new ByteArrayOutputStream()) {
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 82, compressed) ||
+            ExifInterface exif = new ExifInterface(new ByteArrayInputStream(raw));
+            Matrix matrix = new Matrix();
+            if (exif.isFlipped()) matrix.postScale(-1f, 1f);
+            if (exif.getRotationDegrees() != 0) matrix.postRotate(exif.getRotationDegrees());
+            if (!matrix.isIdentity()) oriented = Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),matrix,true);
+            // Re-encode orientation into pixels without retaining location or original metadata.
+            if (!oriented.compress(Bitmap.CompressFormat.JPEG, 82, compressed) ||
                 compressed.size() == 0 || compressed.size() > OUTPUT_LIMIT) {
                 throw new IllegalArgumentException();
             }
             return compressed.toByteArray();
         } finally {
+            if (oriented != bitmap) oriented.recycle();
             bitmap.recycle();
         }
     }

@@ -57,15 +57,27 @@ void main() {
     await tester.ensureVisible(destination);
     await tester.enterText(destination, 'Fortaleza');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.ensureVisible(save);
+    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(save);
+    await tester.scrollUntilVisible(
+      save.hitTestable(),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(save.hitTestable(), findsOneWidget);
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
     expect(store.saved, isNull);
     expect(find.textContaining('dados digitados'), findsOneWidget);
     store.fail = false;
-    await tester.ensureVisible(save);
-    await tester.tap(save);
+    await tester.scrollUntilVisible(
+      save.hitTestable(),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
     expect(store.saved?.title, 'Férias');
     expect(store.saved?.destination, 'Fortaleza');
