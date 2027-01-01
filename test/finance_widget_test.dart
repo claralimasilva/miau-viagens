@@ -7,12 +7,14 @@ import 'package:miau_viagens/trips.dart';
 class MemoryFinance implements FinanceStore {
   final entries = <FinanceEntry>[];
   bool fail = false;
+  int saveAttempts = 0;
 
   @override
   Future<List<FinanceEntry>> listFinance(int tripId) async => List.of(entries);
 
   @override
   Future<FinanceEntry> saveFinance(FinanceEntry entry) async {
+    saveAttempts++;
     if (fail) throw StateError('Falha sintética');
     final saved = entry.withId(1);
     entries.removeWhere((e) => e.id == saved.id);
@@ -62,18 +64,34 @@ void main() {
     await tester.enterText(fields.at(0), 'Hotel');
     await tester.ensureVisible(fields.at(1));
     await tester.enterText(fields.at(1), '100,00');
-    final save = find.text('Salvar registro');
-    await tester.ensureVisible(save);
+    final save = find.widgetWithText(FilledButton, 'Salvar registro');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
+    Future<void> revealSave() async {
+      await tester.scrollUntilVisible(
+        save.hitTestable(),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(save.hitTestable(), findsOneWidget);
+    }
+
     store.fail = true;
-    await tester.tap(save);
+    await revealSave();
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
+    expect(store.saveAttempts, 1);
     expect(store.entries, isEmpty);
     expect(find.textContaining('campos foram mantidos'), findsOneWidget);
+    expect(tester.widget<TextField>(fields.at(0)).controller?.text, 'Hotel');
+    expect(tester.widget<TextField>(fields.at(1)).controller?.text, '100,00');
     store.fail = false;
-    await tester.ensureVisible(save);
-    await tester.tap(save);
+    await revealSave();
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
+    expect(store.saveAttempts, 2);
     expect(store.entries.single.amount, 10000);
     final total = find.text('Previsto: BRL 100,00');
     await tester.scrollUntilVisible(total, 150);
