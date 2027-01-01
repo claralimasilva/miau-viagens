@@ -2,10 +2,10 @@
   "schema": 1,
   "app": "miau-viagens",
   "packageName": "br.com.miau.viagens",
-  "version": "0.3.15",
-  "versionCode": 1015,
-  "apkUrl": "https://github.com/claralimasilva/miau-viagens/releases/download/v0.3.15/miau-viagens.apk",
-  "sha256": "45e6116901f2aaabc2607a0de2019a65b2296068954fb556e299a4d1acb86dd0",
+  "version": "0.4.22",
+  "versionCode": 1022,
+  "apkUrl": "https://github.com/claralimasilva/miau-viagens/releases/download/v0.4.22/miau-viagens.apk",
+  "sha256": "d9d8cb5705bb5e816524fafb0ee19d87c7ac2b99683603df529045aedf9be064",
   "signingCertificateSha256": "3548d0d19fa7e1061feb700281d8d96d8b2fc253d8fbfa65a84d2cdcf0c2834e",
-  "commit": "8f63b84838245dac666be678aab7a737634340fb"
+  "commit": "537959c09f0f3315ac004d1f594a2b500bb025dc"
 }
