@@ -616,3 +616,383 @@ class _AllowancePageState extends State<_AllowancePage> {
     ])),
   );
 }
+
+class _SuggestionsPage extends StatefulWidget {
+  const _SuggestionsPage({required this.trip,required this.store,required this.existing,required this.initialTraveler});
+  final Trip trip;
+  final PackingStore store;
+  final List<PackingItem> existing;
+  final String initialTraveler;
+
+  @override
+  State<_SuggestionsPage> createState()=>_SuggestionsPageState();
+}
+
+class _SuggestionsPageState extends State<_SuggestionsPage> {
+  late String _traveler=widget.initialTraveler;
+  TripStyle _style=TripStyle.general;
+  PackingClimate _climate=PackingClimate.unknown;
+  late final _days=TextEditingController(text:tripDays(widget.trip)?.toString() ?? '');
+  List<PackingItem>? _candidates;
+  final _selected=<String>{};
+  bool _busy=false;
+  String? _error;
+
+  @override
+  void dispose(){_days.dispose();super.dispose();}
+
+  void _invalidate(){
+    _candidates=null;
+    _selected.clear();
+    _error=null;
+  }
+
+  void _generate(){
+    final days=int.tryParse(_days.text.trim());
+    if (_days.text.trim().isNotEmpty && (days==null || days<1 || days>36600)){
+      setState(()=>_error='Informe uma duração válida em dias.');
+      return;
+    }
+    final candidates=newPackingItems(widget.existing,packingSuggestions(widget.trip,_traveler,_style,_climate,daysOverride:days));
+    setState((){
+      _candidates=candidates;
+      _selected..clear()..addAll(candidates.map((item)=>item.id));
+      _error=null;
+    });
+  }
+
+  Future<void> _editCandidate(PackingItem initial) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder:(_)=>_PackingEditor(
+        initial:initial,people:[_traveler],existing:[...widget.existing,..._candidates!],
+        defaultTraveler:_traveler,defaultBag:initial.bag,
+        save:(item) async {
+          if (mounted) setState((){
+            _candidates=[for(final old in _candidates!) if(old.id==item.id) item.copyWith(packed:0) else old];
+          });
+        },
+      )),
+    );
+  }
+
+  Future<void> _add() async {
+    if (_busy || _selected.isEmpty) return;
+    setState((){_busy=true;_error=null;});
+    try{
+      final added=await widget.store.importPacking(widget.trip.id!,_candidates!.where((item)=>_selected.contains(item.id)).toList());
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$added item(ns) adicionado(s). Itens existentes foram mantidos.')));
+      setState(() => _busy = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) Navigator.of(context).pop(added > 0); });
+    }catch(_){
+      if(mounted)setState((){_busy=false;_error='Não foi possível adicionar a seleção. Nenhum item foi substituído.';});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context)=>PopScope<bool>(
+    canPop:!_busy,
+    child:Scaffold(
+      appBar:AppBar(title:const Text('Sugestões inteligentes')),
+      body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+        const Text('Escolha o contexto e revise as sugestões antes de adicionar. Nenhuma previsão meteorológica ou franquia é presumida.'),
+        const SizedBox(height:12),
+        _packingSelect<String>('Viajante',_traveler,{...packingTravelers(widget.trip),_traveler}.toList(),travelerLabel,_busy?null:(v)=>setState((){_traveler=v;_invalidate();})),
+        _packingSelect<TripStyle>('Tipo de viagem',_style,TripStyle.values,(v)=>v.label,_busy?null:(v)=>setState((){_style=v;_invalidate();})),
+        _packingSelect<PackingClimate>('Clima conhecido',_climate,PackingClimate.values,(v)=>v.label,_busy?null:(v)=>setState((){_climate=v;_invalidate();})),
+        TextField(controller:_days,enabled:!_busy,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Duração em dias (opcional)'),onChanged:(_)=>setState(_invalidate)),
+        const SizedBox(height:8),
+        const Text('Roupas sugeridas para até sete dias entre lavagens. Sem duração informada, o modelo considera um dia. Ajuste conforme sua necessidade.'),
+        FilledButton(onPressed:_busy?null:_generate,child:const Text('Gerar sugestões')),
+        if (_candidates!=null)...[
+          const SizedBox(height:8),
+          Text('${_selected.length} de ${_candidates!.length} itens selecionados.'),
+          if (_candidates!.isEmpty) const Text('Todos os itens sugeridos já existem para este viajante.'),
+          for(final item in _candidates!)
+            Card(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              CheckboxListTile(
+                title:Text(item.name),
+                subtitle:Text('Quantidade: ${item.quantity} • ${item.category.label}'),
+                value:_selected.contains(item.id),
+                onChanged:_busy?null:(v)=>setState((){if(v==true){_selected.add(item.id);}else{_selected.remove(item.id);}}),
+              ),
+              if(item.notes.isNotEmpty) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Text(item.notes)),
+              TextButton(onPressed:_busy?null:()=>_editCandidate(item),child:const Text('Ajustar sugestão')),
+            ])),
+          FilledButton(onPressed:_busy||_selected.isEmpty?null:_add,child:Text('Adicionar ${_selected.length} selecionado(s)')),
+        ],
+        if(_busy)const LinearProgressIndicator(),
+        if(_error!=null)Text(_error!),
+      ])),
+    ),
+  );
+}
+
+PackingItem _templateCopy(PackingItem item,{String traveler=packingSelf,bool newId=false})=>PackingItem(
+  id:newId?packingId():item.id,name:item.name,traveler:traveler,category:item.category,bag:item.bag,
+  quantity:item.quantity,grams:item.grams,notes:item.notes,
+);
+
+class _TemplatesPage extends StatefulWidget {
+  const _TemplatesPage({required this.trip,required this.store,required this.items,required this.initialTraveler});
+  final Trip trip;
+  final PackingStore store;
+  final List<PackingItem> items;
+  final String initialTraveler;
+
+  @override
+  State<_TemplatesPage> createState()=>_TemplatesPageState();
+}
+
+class _TemplatesPageState extends State<_TemplatesPage> {
+  List<PackingTemplate>? _models;
+  late String _traveler=widget.initialTraveler;
+  bool _busy=false;
+  bool _changed=false;
+  bool _allowPop=false;
+  bool _editor=false;
+  String? _error;
+
+  @override
+  void initState(){super.initState();_load();}
+  Future<void> _load() async {
+    if(_busy)return;
+    setState((){_busy=true;_error=null;});
+    try{
+      final models=await widget.store.listPackingTemplates();
+      if(mounted)setState(()=>_models=models);
+    }catch(_){
+      if(mounted)setState(()=>_error='Não foi possível abrir os modelos.');
+    }finally{
+      if(mounted)setState(()=>_busy=false);
+    }
+  }
+
+  Future<void> _edit([PackingTemplate? model]) async {
+    if(_busy||_editor)return;
+    _editor=true;
+    try{
+      final changed=await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder:(_)=>_TemplateEditor(
+          initial:model,
+          source:widget.items.where((item)=>item.traveler==_traveler).toList(),
+          existing:_models??[],
+          save:(template)=>widget.store.savePackingTemplate(template,editing:model!=null),
+        )),
+      );
+      if(mounted&&changed==true)await _load();
+    }finally{_editor=false;}
+  }
+
+  Future<void> _remove(PackingTemplate model) async {
+    if(_busy||_editor)return;
+    _editor=true;
+    try{
+      final ok=await _packingConfirm(context,'Excluir modelo?','As listas de viagens existentes não serão alteradas.');
+      if(!ok||!mounted)return;
+      setState(()=>_busy=true);
+      try{
+        await widget.store.deletePackingTemplate(model.id);
+        if(mounted)setState(()=>_models!.removeWhere((item)=>item.id==model.id));
+      }catch(_){
+        if(mounted)setState(()=>_error='Não foi possível excluir o modelo.');
+      }finally{if(mounted)setState(()=>_busy=false);}
+    }finally{_editor=false;}
+  }
+
+  Future<void> _apply(PackingTemplate model) async {
+    if(_busy||_editor)return;
+    _editor=true;
+    try{
+      final added=await Navigator.of(context).push<int>(
+        MaterialPageRoute(builder:(_)=>_TemplateApplyPage(
+          tripId:widget.trip.id!,store:widget.store,template:model,traveler:_traveler,
+        )),
+      );
+      if(mounted&&added!=null&&added>0)setState(()=>_changed=true);
+    }finally{_editor=false;}
+  }
+
+  void _finish(){
+    if(_busy||_editor||_allowPop)return;
+    setState(()=>_allowPop=true);
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(mounted)Navigator.of(context).pop(_changed);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context)=>PopScope<bool>(
+    canPop:_allowPop,
+    onPopInvokedWithResult:(didPop,_){if(!didPop)_finish();},
+    child:Scaffold(
+      appBar:AppBar(title:const Text('Modelos de bagagem')),
+      body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+        const Text('Salve um modelo reutilizável. Ao aplicar, as quantidades guardadas começam em zero e os itens existentes são preservados.'),
+        const SizedBox(height:12),
+        _packingSelect<String>('Viajante de origem ou destino',_traveler,{...packingTravelers(widget.trip),_traveler}.toList(),travelerLabel,_busy?null:(v)=>setState(()=>_traveler=v)),
+        FilledButton(onPressed:_busy||_models==null?null:()=>_edit(),child:const Text('Criar modelo')),
+        if(_busy)const LinearProgressIndicator(),
+        if(_error!=null)...[
+          Text(_error!),
+          TextButton(onPressed:_busy?null:_load,child:const Text('Tentar novamente')),
+        ],
+        if(_models?.isEmpty==true)const Text('Nenhum modelo salvo.'),
+        for(final model in _models??<PackingTemplate>[])
+          Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text(model.name,style:Theme.of(context).textTheme.titleMedium),
+            Text('${model.items.length} tipos de itens'),
+            FilledButton(onPressed:_busy?null:()=>_apply(model),child:const Text('Aplicar modelo')),
+            Wrap(spacing:8,children:[
+              TextButton(onPressed:_busy?null:()=>_edit(model),child:const Text('Editar')),
+              TextButton(onPressed:_busy?null:()=>_remove(model),child:const Text('Excluir')),
+            ]),
+          ]))),
+        OutlinedButton(onPressed:_busy?null:_finish,child:const Text('Voltar à bagagem')),
+      ])),
+    ),
+  );
+}
+
+class _TemplateEditor extends StatefulWidget {
+  const _TemplateEditor({required this.initial,required this.source,required this.existing,required this.save});
+  final PackingTemplate? initial;
+  final List<PackingItem> source;
+  final List<PackingTemplate> existing;
+  final Future<void> Function(PackingTemplate) save;
+
+  @override
+  State<_TemplateEditor> createState()=>_TemplateEditorState();
+}
+
+class _TemplateEditorState extends State<_TemplateEditor> {
+  late final _name=TextEditingController(text:widget.initial?.name);
+  late final _id=widget.initial?.id??packingId();
+  late List<PackingItem> _items=[for(final item in widget.initial?.items??<PackingItem>[])_templateCopy(item)];
+  bool _busy=false;
+  bool _dirty=false;
+  bool _allowPop=false;
+  bool _confirming=false;
+  String? _error;
+
+  @override
+  void dispose(){_name.dispose();super.dispose();}
+  void _finish(bool changed){
+    setState(()=>_allowPop=true);
+    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)Navigator.of(context).pop(changed);});
+  }
+  Future<void> _editItem([PackingItem? initial])async{
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder:(_)=>_PackingEditor(
+        initial:initial,people:const[packingSelf],existing:_items,defaultTraveler:packingSelf,defaultBag:BagKind.undecided,
+        save:(item)async{
+          if(mounted)setState((){
+            _items=[for(final old in _items)if(old.id!=item.id)old,_templateCopy(item)];
+            _dirty=true;
+          });
+        },
+      )),
+    );
+  }
+
+  void _copySource(){
+    final additions=newPackingItems(_items,widget.source.map((item)=>_templateCopy(item,newId:true)));
+    setState((){_items=[..._items,...additions];_dirty=true;});
+  }
+
+  Future<void> _save() async {
+    if(_busy||_confirming)return;
+    final model=PackingTemplate(_id,_name.text.trim(),_items);
+    final error=model.validate();
+    if(error!=null){setState(()=>_error=error);return;}
+    if(widget.existing.any((old)=>old.id!=_id&&itemNameKey(old.name)==itemNameKey(model.name))){
+      setState(()=>_error='Já existe um modelo com esse nome.');return;
+    }
+    setState((){_busy=true;_error=null;});
+    try{
+      await widget.save(model);
+      if(mounted)_finish(true);
+    }catch(_){
+      if(mounted)setState((){_busy=false;_error='Não foi possível salvar o modelo. As alterações foram mantidas.';});
+    }
+  }
+  @override
+  Widget build(BuildContext context)=>PopScope<bool>(
+    canPop:_allowPop||(!_dirty&&!_busy),
+    onPopInvokedWithResult:(didPop,_)async{
+      if(didPop||_busy||_confirming)return;
+      _confirming=true;
+      final ok=await _packingConfirm(context,'Descartar alterações?','O modelo ainda não foi salvo.');
+      _confirming=false;
+      if(ok&&mounted)_finish(false);
+    },
+    child:Scaffold(
+      appBar:AppBar(title:Text(widget.initial==null?'Novo modelo':'Editar modelo')),
+      body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+        TextField(controller:_name,maxLength:80,enabled:!_busy,decoration:const InputDecoration(labelText:'Nome do modelo'),onChanged:(_)=>setState(()=>_dirty=true)),
+        FilledButton(onPressed:_busy?null:()=>_editItem(),child:const Text('Adicionar item ao modelo')),
+        OutlinedButton(onPressed:_busy||widget.source.isEmpty?null:_copySource,child:const Text('Copiar itens do viajante atual')),
+        const Text('O modelo não salva o estado de itens guardados nem o nome do viajante.'),
+        for(final item in _items)
+          Card(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Padding(padding:const EdgeInsets.all(12),child:Text('${item.name} • ${item.quantity} un.')),
+            Wrap(spacing:8,children:[
+              TextButton(onPressed:_busy?null:()=>_editItem(item),child:const Text('Ajustar')),
+              TextButton(onPressed:_busy?null:()=>setState((){_items.removeWhere((old)=>old.id==item.id);_dirty=true;}),child:const Text('Remover')),
+            ]),
+          ])),
+        if(_error!=null)Text(_error!),
+        if(_busy)const LinearProgressIndicator(),
+        FilledButton(onPressed:_busy?null:_save,child:const Text('Salvar modelo')),
+      ])),
+    ),
+  );
+}
+
+class _TemplateApplyPage extends StatefulWidget {
+  const _TemplateApplyPage({required this.tripId,required this.store,required this.template,required this.traveler});
+  final int tripId;
+  final PackingStore store;
+  final PackingTemplate template;
+  final String traveler;
+
+  @override
+  State<_TemplateApplyPage> createState()=>_TemplateApplyPageState();
+}
+
+class _TemplateApplyPageState extends State<_TemplateApplyPage> {
+  late final _candidates=widget.template.items.map((item)=>_templateCopy(item,traveler:widget.traveler,newId:true)).toList();
+  late final _selected=_candidates.map((item)=>item.id).toSet();
+  bool _busy=false;
+  String? _error;
+
+  Future<void> _apply()async{
+    if(_busy||_selected.isEmpty)return;
+    setState(()=>_busy=true);
+    try{
+      final count=await widget.store.importPacking(widget.tripId,_candidates.where((item)=>_selected.contains(item.id)).toList());
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$count item(ns) adicionado(s). Duplicatas foram ignoradas.')));
+      setState(() => _busy = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) Navigator.of(context).pop(count); });
+    }catch(_){
+      if(mounted)setState((){_busy=false;_error='Não foi possível aplicar o modelo. A lista anterior foi preservada.';});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context)=>PopScope<int>(
+    canPop:!_busy,
+    child:Scaffold(
+      appBar:AppBar(title:Text(widget.template.name)),
+      body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+        Text('Aplicar para ${travelerLabel(widget.traveler)}. Escolha os itens desejados.'),
+        for(final item in _candidates)
+          CheckboxListTile(title:Text(item.name),subtitle:Text('${item.quantity} unidade(s)'),value:_selected.contains(item.id),onChanged:_busy?null:(v)=>setState((){if(v==true){_selected.add(item.id);}else{_selected.remove(item.id);}})),
+        if(_busy)const LinearProgressIndicator(),
+        if(_error!=null)Text(_error!),
+        FilledButton(onPressed:_busy||_selected.isEmpty?null:_apply,child:Text('Importar ${_selected.length} item(ns)')),
+      ])),
+    ),
+  );
+}
