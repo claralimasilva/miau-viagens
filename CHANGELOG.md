@@ -1,4 +1,9 @@
 # Histórico
+## 0.4.0 — Batch 4 (proposto)
+- Orçamento geral e por categoria, despesas previstas/realizadas, pagamentos e parcelas por moeda.
+- Metas de economia, cotas ponderadas, saldos e reembolsos, armazenados localmente.
+- Cotações BCE/manual com snapshot histórico, pagamentos parciais, recuperação de rascunhos e importação local de extratos OFX/CSV.
+
 ## 0.3.0 — Batch 3 (proposto)
 - Roteiros offline por dia, calendário mensal, atividades, horários locais, duração, endereços e observações.
 - Conflitos de horário, reorganização por arrastar ou botões, migração SQLite v3 sem apagar viagens ou rascunhos.
