@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
+import 'cover_cloud_ui.dart';
 import 'preferences.dart';
+import 'trip_pages.dart';
+import 'trips.dart';
 
 const _labels = ['Início', 'Viagens', 'Explorar', 'Diário', 'Ajustes'];
 // Phosphor Regular 2.1.0 glyphs (MIT, see assets/fonts/PHOSPHOR-LICENSE.txt).
@@ -18,10 +23,16 @@ const _icons = [
 ];
 
 class ViagensApp extends StatefulWidget {
-  const ViagensApp({super.key, required this.store, required this.initial});
+  const ViagensApp({
+    super.key,
+    required this.store,
+    required this.initial,
+    required this.trips,
+  });
 
   final PreferenceStore store;
   final Preferences initial;
+  final TripStore trips;
 
   @override
   State<ViagensApp> createState() => _ViagensAppState();
@@ -73,6 +84,7 @@ class _ViagensAppState extends State<ViagensApp> {
           ? _welcome()
           : UpdateNotice(
               child: _Shell(
+                trips: widget.trips,
                 preferences: _preferences,
                 palette: palette,
                 saving: _saving,
@@ -115,8 +127,9 @@ class _Nana extends StatelessWidget {
   }
 }
 
-class _Shell extends StatelessWidget {
+class _Shell extends StatefulWidget {
   const _Shell({
+    required this.trips,
     required this.preferences,
     required this.palette,
     required this.saving,
@@ -124,6 +137,7 @@ class _Shell extends StatelessWidget {
     required this.onChange,
   });
 
+  final TripStore trips;
   final Preferences preferences;
   final MiauPalette palette;
   final bool saving;
@@ -131,20 +145,137 @@ class _Shell extends StatelessWidget {
   final ValueChanged<Preferences> onChange;
 
   @override
+  State<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<_Shell> with WidgetsBindingObserver {
+  List<Trip>? _trips;
+  bool _loadError = false;
+  bool _loading = false;
+  bool _editorOpen = false;
+  DateTime _today = DateTime.now();
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _startClock();
+  }
+
+  void _startClock() {
+    _clock?.cancel();
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) => _checkDate());
+  }
+
+  void _checkDate() {
+    final now = DateTime.now();
+    if (now.year != _today.year ||
+        now.month != _today.month ||
+        now.day != _today.day) {
+      setState(() => _today = now);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkDate();
+      _startClock();
+    } else {
+      _clock?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _loadError = false;
+    });
+    try {
+      final trips = await widget.trips.listTrips();
+      if (mounted) setState(() => _trips = trips);
+    } catch (_) {
+      if (mounted) setState(() => _loadError = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _edit([Trip? trip]) async {
+    if (_editorOpen || _trips == null) return;
+    _editorOpen = true;
+    try {
+      final result = await Navigator.of(context).push<TripChange>(
+        MaterialPageRoute(
+          builder: (_) => TripEditor(store: widget.trips, trip: trip),
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() {
+        final updated = result.trip;
+        _trips =
+            [
+              for (final existing in _trips!)
+                if (existing.id != (updated?.id ?? result.deletedId)) existing,
+              if (updated != null) updated,
+            ]..sort((a, b) {
+              final date = (a.start ?? '9999').compareTo(b.start ?? '9999');
+              return date == 0 ? a.id!.compareTo(b.id!) : date;
+            });
+      });
+      _checkDate();
+    } finally {
+      _editorOpen = false;
+    }
+  }
+
+  Widget _loadState() {
+    if (_loadError) {
+      return _Page(
+        children: [
+          const Text(
+            'Não foi possível abrir as viagens. Os dados foram mantidos.',
+          ),
+          OutlinedButton(
+            onPressed: _load,
+            child: const Text('Tentar novamente'),
+          ),
+        ],
+      );
+    }
+    return const Center(
+      child: CircularProgressIndicator(semanticsLabel: 'Abrindo viagens'),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final preferences = widget.preferences;
+    final trips = _trips;
+    final next = trips == null ? null : nextAdventure(trips, _today);
     return Scaffold(
       appBar: AppBar(title: Text(_labels[preferences.tab])),
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            if (saving)
+            if (widget.saving)
               const LinearProgressIndicator(semanticsLabel: 'Salvando'),
-            if (error != null)
+            if (widget.error != null)
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(
-                  error!,
+                  widget.error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
@@ -152,35 +283,55 @@ class _Shell extends StatelessWidget {
               child: IndexedStack(
                 index: preferences.tab,
                 children: [
-                  _Page(
-                    key: const PageStorageKey('home'),
-                    children: [
-                      const _Nana(size: 104),
-                      Text(
-                        'Próxima aventura',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const Text(
-                        'Nenhuma viagem cadastrada. O painel será preenchido '
-                        'com as suas viagens, sem dados de exemplo.',
-                      ),
-                      OutlinedButton(
-                        onPressed: saving
-                            ? null
-                            : () => onChange(preferences.copyWith(tab: 1)),
-                        child: const Text('Minhas viagens'),
-                      ),
-                    ],
-                  ),
-                  const _Page(
-                    key: PageStorageKey('trips'),
-                    children: [
-                      _Empty(
-                        title: 'Nenhuma viagem cadastrada',
-                        description: 'O cadastro de viagens será disponibilizado no Batch 2.',
-                      ),
-                    ],
-                  ),
+                  if (trips == null)
+                    _loadState()
+                  else
+                    _Page(
+                      key: const PageStorageKey('home'),
+                      children: [
+                        Text(
+                          'Próxima aventura',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        if (next != null)
+                          TripSummary(
+                            trip: next,
+                            today: _today,
+                            onOpen: () => _edit(next),
+                            highlight: true,
+                          )
+                        else ...[
+                          const _Nana(size: 104),
+                          Text(
+                            trips.isEmpty
+                                ? 'Nenhuma viagem cadastrada.'
+                                : 'Nenhuma próxima viagem com datas definidas.',
+                          ),
+                          FilledButton(
+                            onPressed: () => _edit(),
+                            child: const Text('Nova viagem'),
+                          ),
+                        ],
+                        OutlinedButton(
+                          onPressed: widget.saving
+                              ? null
+                              : () => widget.onChange(
+                                  preferences.copyWith(tab: 1),
+                                ),
+                          child: const Text('Minhas viagens'),
+                        ),
+                      ],
+                    ),
+                  if (trips == null)
+                    _loadState()
+                  else
+                    TripsPage(
+                      key: const PageStorageKey('trips'),
+                      trips: trips,
+                      today: _today,
+                      onAdd: () => _edit(),
+                      onOpen: (trip) => _edit(trip),
+                    ),
                   const _Page(
                     key: PageStorageKey('explore'),
                     children: [
@@ -202,9 +353,9 @@ class _Shell extends StatelessWidget {
                   ),
                   _Settings(
                     preferences: preferences,
-                    palette: palette,
-                    saving: saving,
-                    onChange: onChange,
+                    palette: widget.palette,
+                    saving: widget.saving,
+                    onChange: widget.onChange,
                   ),
                 ],
               ),
@@ -214,8 +365,8 @@ class _Shell extends StatelessWidget {
       ),
       bottomNavigationBar: _Footer(
         selected: preferences.tab,
-        enabled: !saving,
-        onSelect: (tab) => onChange(preferences.copyWith(tab: tab)),
+        enabled: !widget.saving,
+        onSelect: (tab) => widget.onChange(preferences.copyWith(tab: tab)),
       ),
     );
   }
@@ -312,6 +463,8 @@ class _Settings extends StatelessWidget {
           ),
         const Divider(),
         const UpdateSettings(),
+        const Divider(),
+        const CoverCloudSettings(),
         const Divider(),
         const Text('Modo visitante · Dados neste aparelho'),
         const Text('Desenvolvido por: Clara Cavalcante'),

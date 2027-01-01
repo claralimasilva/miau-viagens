@@ -2,10 +2,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miau_viagens/app.dart';
 import 'package:miau_viagens/preferences.dart';
+import 'package:miau_viagens/trips.dart';
 
-class FakeStore implements PreferenceStore {
+class FakeStore implements PreferenceStore, TripStore {
   Preferences value = const Preferences();
   bool fail = false;
+  final trips = <Trip>[];
+
+  @override
+  Future<List<Trip>> listTrips() async => List.of(trips);
+
+  @override
+  Future<Trip> saveTrip(Trip trip) async {
+    final saved = trip.id == null ? trip.withId(trips.length + 1) : trip;
+    trips.removeWhere((value) => value.id == saved.id);
+    trips.add(saved);
+    return saved;
+  }
+
+  @override
+  Future<void> deleteTrip(int id) async {
+    trips.removeWhere((value) => value.id == id);
+  }
 
   @override
   Future<Preferences> load() async => value;
@@ -30,7 +48,9 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final store = FakeStore();
-    await tester.pumpWidget(ViagensApp(store: store, initial: store.value));
+    await tester.pumpWidget(
+      ViagensApp(store: store, initial: store.value, trips: store),
+    );
     await tester.pumpAndSettle();
     final start = find.text('Começar como visitante');
     await tester.ensureVisible(start);
@@ -86,16 +106,21 @@ void main() {
     );
 
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(ViagensApp(store: store, initial: store.value));
+    await tester.pumpWidget(
+      ViagensApp(store: store, initial: store.value, trips: store),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Aparência'), findsOneWidget);
     expect(store.value.tab, 4);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('falha de persistência não avança o welcome', (tester) async {
     final store = FakeStore()..fail = true;
-    await tester.pumpWidget(ViagensApp(store: store, initial: store.value));
+    await tester.pumpWidget(
+      ViagensApp(store: store, initial: store.value, trips: store),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Começar como visitante'));
     await tester.pumpAndSettle();
@@ -108,5 +133,6 @@ void main() {
     await tester.tap(find.text('Começar como visitante'));
     await tester.pumpAndSettle();
     expect(store.value.welcomed, isTrue);
+    await tester.pumpWidget(const SizedBox());
   });
 }
