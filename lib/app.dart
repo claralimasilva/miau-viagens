@@ -242,7 +242,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   }
 
   Future<void> _openItinerary(Trip trip) async {
-    final store = widget.trips;
+    final Object store = widget.trips;
     if (store is! ItineraryStore || _editorOpen || trip.id == null) return;
     _editorOpen = true;
     try {

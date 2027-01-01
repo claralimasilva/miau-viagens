@@ -474,9 +474,8 @@ class LocalDatabase extends GeneratedDatabase
           'VALUES (?,?,?,?,?,?,?,?,?,?)',
           [...values, activity.tripId],
         );
-        final row = await customSelect(
-          'SELECT last_insert_rowid() AS id',
-        ).getSingle();
+        final row = await customSelect('SELECT last_insert_rowid() AS id')
+            .getSingle();
         return activity.withIdentity(row.read<int>('id'), position);
       }
       await customStatement(
@@ -499,11 +498,7 @@ class LocalDatabase extends GeneratedDatabase
   }
 
   @override
-  Future<void> reorderActivities(
-    int tripId,
-    String day,
-    List<int> ids,
-  ) async {
+  Future<void> reorderActivities(int tripId, String day, List<int> ids) async {
     await transaction(() async {
       final rows = await customSelect(
         'SELECT id FROM itinerary_activities WHERE trip_id=? AND day=?',

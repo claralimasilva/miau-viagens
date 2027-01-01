@@ -78,7 +78,6 @@ class _ItineraryPageState extends State<ItineraryPage> {
   Future<void> _reorder(int oldIndex, int newIndex) async {
     if (_busy || _loading) return;
     final items = _selected;
-    if (newIndex > oldIndex) newIndex--;
     if (oldIndex < 0 ||
         oldIndex >= items.length ||
         newIndex < 0 ||
@@ -104,18 +103,21 @@ class _ItineraryPageState extends State<ItineraryPage> {
           items[i].withIdentity(items[i].id!, i),
       ];
       setState(() {
-        _activities = [
-          for (final a in _activities!)
-            if (a.day != day) a,
-          ...ordered,
-        ]..sort((a, b) {
-          final date = a.day.compareTo(b.day);
-          return date == 0 ? a.position.compareTo(b.position) : date;
-        });
+        _activities =
+            [
+              for (final a in _activities!)
+                if (a.day != day) a,
+              ...ordered,
+            ]..sort((a, b) {
+              final date = a.day.compareTo(b.day);
+              return date == 0 ? a.position.compareTo(b.position) : date;
+            });
       });
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'A ordem anterior foi mantida. Tente novamente.');
+        setState(
+          () => _error = 'A ordem anterior foi mantida. Tente novamente.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -203,7 +205,7 @@ class _ItineraryPageState extends State<ItineraryPage> {
           key: ValueKey('itinerary-$_day'),
           padding: const EdgeInsets.all(16),
           buildDefaultDragHandles: false,
-          onReorder: _reorder,
+          onReorderItem: _reorder,
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -297,8 +299,7 @@ class _ItineraryPageState extends State<ItineraryPage> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text('${item.kind.label} · ${formatClock(item.minute)}'),
-                    if (item.duration != null)
-                      Text('${item.duration} min'),
+                    if (item.duration != null) Text('${item.duration} min'),
                     if (item.place.isNotEmpty) Text(item.place),
                     if (item.zone.isNotEmpty) Text('Fuso/local: ${item.zone}'),
                     if (overlap.contains(item.id))
@@ -333,7 +334,7 @@ class _ItineraryPageState extends State<ItineraryPage> {
                           ),
                           TextButton(
                             onPressed: index < selected.length - 1
-                                ? () => _reorder(index, index + 2)
+                                ? () => _reorder(index, index + 1)
                                 : null,
                             child: const Text('Descer'),
                           ),
@@ -394,7 +395,15 @@ class _ActivityEditorState extends State<ActivityEditor> {
 
   @override
   void dispose() {
-    for (final field in [_title, _day, _time, _duration, _place, _zone, _notes]) {
+    for (final field in [
+      _title,
+      _day,
+      _time,
+      _duration,
+      _place,
+      _zone,
+      _notes,
+    ]) {
       field.dispose();
     }
     super.dispose();
@@ -583,11 +592,14 @@ class _ActivityEditorState extends State<ActivityEditor> {
                 if (_error != null)
                   Text(
                     _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 if (_busy) const LinearProgressIndicator(),
                 const SizedBox(height: 12),
                 FilledButton(
+                  key: const ValueKey('save-activity'),
                   onPressed: _busy ? null : _save,
                   child: const Text('Salvar atividade'),
                 ),

@@ -107,13 +107,14 @@ bool isWithinTrip(Trip trip, String day) {
 /// Detect overlap in comparable wall-clock schedules, including midnight.
 /// Different or unspecified zones are not guessed to be equivalent.
 Set<int> conflicts(List<ItineraryActivity> activities) {
-  final scheduled = activities.where(
-    (a) => a.id != null && a.minute != null && a.duration != null,
-  ).toList();
+  final scheduled = activities
+      .where((a) => a.id != null && a.minute != null && a.duration != null)
+      .toList();
   final result = <int>{};
   for (var i = 0; i < scheduled.length; i++) {
     final a = scheduled[i];
-    final aStart = parseCivilDate(a.day)!.millisecondsSinceEpoch ~/
+    final aStart =
+        parseCivilDate(a.day)!.millisecondsSinceEpoch ~/
             Duration.millisecondsPerMinute +
         a.minute!;
     for (var j = i + 1; j < scheduled.length; j++) {
@@ -122,7 +123,8 @@ Set<int> conflicts(List<ItineraryActivity> activities) {
           a.zone.trim().toLowerCase() != b.zone.trim().toLowerCase()) {
         continue;
       }
-      final bStart = parseCivilDate(b.day)!.millisecondsSinceEpoch ~/
+      final bStart =
+          parseCivilDate(b.day)!.millisecondsSinceEpoch ~/
               Duration.millisecondsPerMinute +
           b.minute!;
       if (aStart < bStart + b.duration! && bStart < aStart + a.duration!) {
