@@ -524,7 +524,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
     _confirming = true;
     final confirm = await _confirm(
       'Excluir viagem?',
-      'A viagem e sua capa serão removidas deste aparelho.',
+      'A viagem, sua capa e seu roteiro serão removidos deste aparelho.',
       'Excluir',
     );
     _confirming = false;

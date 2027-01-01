@@ -545,7 +545,9 @@ class _ActivityEditorState extends State<ActivityEditor> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.initial == null ? 'Nova atividade' : 'Editar atividade'),
+          title: Text(
+            widget.initial == null ? 'Nova atividade' : 'Editar atividade',
+          ),
         ),
         body: SafeArea(
           child: SingleChildScrollView(

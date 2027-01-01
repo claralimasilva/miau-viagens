@@ -447,8 +447,7 @@ class LocalDatabase extends GeneratedDatabase
       if (activity.id != null && old == null) {
         throw StateError('Atividade não encontrada');
       }
-      final sameDay = old != null && old.read<String>('day') == activity.day;
-      final position = sameDay
+      final position = old != null && old.read<String>('day') == activity.day
           ? old.read<int>('position')
           : (await customSelect(
               'SELECT COALESCE(MAX(position),-1)+1 AS next FROM itinerary_activities '

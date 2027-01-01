@@ -118,7 +118,8 @@ Set<int> conflicts(List<ItineraryActivity> activities) {
         a.minute!;
     for (var j = i + 1; j < scheduled.length; j++) {
       final b = scheduled[j];
-      if (a.zone.trim().toLowerCase() != b.zone.trim().toLowerCase()) {
+      if (a.tripId != b.tripId ||
+          a.zone.trim().toLowerCase() != b.zone.trim().toLowerCase()) {
         continue;
       }
       final bStart = parseCivilDate(b.day)!.millisecondsSinceEpoch ~/
