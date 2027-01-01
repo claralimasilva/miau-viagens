@@ -594,12 +594,18 @@ class LocalDatabase extends GeneratedDatabase
 
   @override
   Future<void> deleteActivity(int tripId, int id) async {
-    final changed = await customUpdate(
-      'DELETE FROM itinerary_activities WHERE id=? AND trip_id=?',
-      variables: [Variable<int>(id), Variable<int>(tripId)],
-      updates: const {},
-    );
-    if (changed != 1) throw StateError('Atividade não encontrada');
+    await transaction(() async {
+      final changed = await customUpdate(
+        'DELETE FROM itinerary_activities WHERE id=? AND trip_id=?',
+        variables: [Variable<int>(id), Variable<int>(tripId)],
+        updates: const {},
+      );
+      if (changed != 1) throw StateError('Atividade não encontrada');
+      await customStatement(
+        'DELETE FROM activity_pins WHERE trip_id=? AND activity_id=?',
+        [tripId, id],
+      );
+    });
   }
 
   @override

@@ -23,6 +23,7 @@ class PlacesPage extends StatefulWidget {
     this.itinerary,
     this.bridge = const AndroidPlaceBridge(),
     this.embedded = false,
+    this.revision = 0,
   });
 
   final PlaceStore store;
@@ -30,6 +31,7 @@ class PlacesPage extends StatefulWidget {
   final ItineraryStore? itinerary;
   final PlaceBridge bridge;
   final bool embedded;
+  final int revision;
 
   @override
   State<PlacesPage> createState() => _PlacesPageState();
@@ -55,6 +57,12 @@ class _PlacesPageState extends State<PlacesPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant PlacesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.revision != oldWidget.revision) _load();
   }
 
   Future<void> _load() async {
@@ -308,6 +316,7 @@ class _PlacesPageState extends State<PlacesPage> {
                 if (place.point?.mapSupported == true)
                   TextButton(onPressed: _busy ? null : () => _openMap([MapPin(place.name,place.point!)]),child: const Text('Mapa')),
                 TextButton(onPressed: _busy ? null : () => _external(place),child: const Text('Como chegar')),
+                TextButton(onPressed: _busy ? null : () => _write(() => widget.store.savePlace(place.withFavorite(!place.favorite), editing: true)),child: Text(place.favorite ? 'Desfavoritar' : 'Favoritar')),
                 TextButton(onPressed: _busy ? null : () => _edit(place),child: const Text('Editar')),
                 TextButton(onPressed: _busy ? null : () => _delete(place),child: const Text('Excluir')),
               ],
@@ -375,6 +384,7 @@ class _PlacesPageState extends State<PlacesPage> {
           if (_origin != null)
             Text('Distância em linha reta a partir de $_originLabel. Não é distância por estrada.'),
           Text('${visible.length} lugar(es) · ${pins.where((p)=>p.point.mapSupported).length} com marcador'),
+          TextButton(onPressed: _busy ? null : () => _write(widget.store.clearPlaceSearch),child: const Text('Limpar histórico de buscas em cache')),
           const Text('Lugares e vínculos ficam offline. O mapa-base depende da conexão e do cache.'),
           if (visible.isEmpty)
             const Padding(padding: EdgeInsets.symmetric(vertical: 16),child: Text('Nenhum lugar neste filtro. Salve um endereço ou destino para começar.')),

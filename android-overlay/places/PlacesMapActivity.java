@@ -15,6 +15,7 @@ import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.Style;
 import org.maplibre.android.geometry.LatLng;
+import org.maplibre.android.geometry.LatLngBounds;
 import org.maplibre.android.camera.CameraUpdateFactory;
 import org.maplibre.android.annotations.MarkerOptions;
 
@@ -55,6 +56,7 @@ public final class PlacesMapActivity extends Activity {
             TextView attribution=new TextView(this);
             attribution.setText("OpenFreeMap · © OpenMapTiles · © OpenStreetMap");
             attribution.setPadding(16,8,16,8);
+            attribution.setTextIsSelectable(true);
             attribution.setContentDescription("Créditos do mapa: OpenFreeMap, OpenMapTiles e OpenStreetMap. Atribuição detalhada no mapa.");
             layout.addView(attribution,new LinearLayout.LayoutParams(-1,-2));
             setContentView(layout);
@@ -92,6 +94,7 @@ public final class PlacesMapActivity extends Activity {
         if(map==null)return;
         map.clear();
         LatLng first=null;
+        java.util.List<LatLng> points=new java.util.ArrayList<>();
         for(int i=0;i<pins.length();i++){
             JSONObject pin=pins.optJSONObject(i);
             if(pin==null)continue;
@@ -99,10 +102,17 @@ public final class PlacesMapActivity extends Activity {
             if(!PlacesBridge.valid(lat,lon)||Math.abs(lat)>85.05112878)continue;
             LatLng point=new LatLng(lat,lon);
             if(first==null)first=point;
+            points.add(point);
             map.addMarker(new MarkerOptions().position(point).title(pin.optString("name","Lugar")).snippet(String.format(java.util.Locale.US,"%.6f, %.6f",lat,lon)));
         }
-        if(first!=null)map.moveCamera(CameraUpdateFactory.newLatLngZoom(first,pins.length()==1?14:8));
-        else map.moveCamera(CameraUpdateFactory.zoomTo(2));
+        if(first==null){map.moveCamera(CameraUpdateFactory.zoomTo(2));return;}
+        if(points.size()==1){map.moveCamera(CameraUpdateFactory.newLatLngZoom(first,14));return;}
+        double west=180,east=-180,south=90,north=-90;
+        for(LatLng point:points){west=Math.min(west,point.getLongitude());east=Math.max(east,point.getLongitude());south=Math.min(south,point.getLatitude());north=Math.max(north,point.getLatitude());}
+        if(east-west>180){map.moveCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(0,0),1));return;}
+        if(east-west<0.00001&&north-south<0.00001){map.moveCamera(CameraUpdateFactory.newLatLngZoom(first,14));return;}
+        try{map.moveCamera(CameraUpdateFactory.newLatLngBounds(new LatLngBounds.Builder().includes(points).build(),64));}
+        catch(Exception ignored){map.moveCamera(CameraUpdateFactory.newLatLngZoom(first,3));}
     }
 
     @Override protected void onStart(){super.onStart();if(mapView!=null)mapView.onStart();}

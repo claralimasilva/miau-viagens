@@ -1,4 +1,8 @@
 # Histórico
+## 0.7.0 — Batch 7 (proposto)
+- Explorar com lugares favoritos, destinos desejados, visitados, pesquisa explícita de endereços e cadastro manual.
+- MapLibre Native/OpenFreeMap, vínculos com viagens e atividades, distância em linha reta e navegação externa, cache local.
+
 ## 0.6.0 — Batch 6 (proposto)
 - Bagagem e checklist por viajante, quantidades guardadas, peso unitário, tara e franquia informada.
 - Sugestões locais por duração, tipo e clima informado; modelos reutilizáveis, seleção editável e importação sem duplicatas.

@@ -77,6 +77,11 @@ class SavedPlace {
   final bool visited;
   final String source;
 
+  SavedPlace withFavorite(bool value) => SavedPlace(
+    id: id, name: name, kind: kind, address: address, point: point,
+    notes: notes, favorite: value, wished: wished, visited: visited, source: source,
+  );
+
   String? validate() {
     if (!validPlaceId(id) || name.trim().isEmpty || name.length > 120) {
       return 'Informe um nome de até 120 caracteres.';

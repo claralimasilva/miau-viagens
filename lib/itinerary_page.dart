@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'itinerary.dart';
+import 'places.dart';
+import 'places_page.dart';
 import 'trips.dart';
 
 class ItineraryPage extends StatefulWidget {
@@ -70,6 +72,25 @@ class _ItineraryPageState extends State<ItineraryPage> {
         ),
       );
       if (mounted && changed == true) await _load();
+    } finally {
+      _editorOpen = false;
+    }
+  }
+
+  Future<void> _map() async {
+    final Object store = widget.store;
+    if (store is! PlaceStore || _editorOpen || _activities == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ItineraryPinsPage(
+            tripId: widget.trip.id!,
+            store: store,
+            activities: _activities!,
+          ),
+        ),
+      );
     } finally {
       _editorOpen = false;
     }
@@ -263,6 +284,11 @@ class _ItineraryPageState extends State<ItineraryPage> {
                 onPressed: ready ? () => _edit() : null,
                 child: const Text('Adicionar atividade'),
               ),
+              if (widget.store is PlaceStore)
+                OutlinedButton(
+                  onPressed: ready ? _map : null,
+                  child: const Text('Mapa do roteiro'),
+                ),
               if (_loading || _busy) const LinearProgressIndicator(),
               if (_error != null) ...[
                 const SizedBox(height: 8),
