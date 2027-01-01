@@ -8,6 +8,7 @@ import 'package:drift/drift.dart';
 
 import 'finance.dart';
 import 'itinerary.dart';
+import 'packing.dart';
 import 'reservations.dart';
 import 'trips.dart';
 
@@ -44,7 +45,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v5 adds an encrypted local reservation vault.
+/// Schema v6 adds offline packing lists and reusable templates.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -53,12 +54,13 @@ class LocalDatabase extends GeneratedDatabase
         ItineraryStore,
         FinanceStore,
         FinanceAuxStore,
-        ReservationStore {
+        ReservationStore,
+        PackingStore {
   LocalDatabase(super.executor, {this.coverDirectory});
   final Directory? coverDirectory;
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -83,9 +85,10 @@ class LocalDatabase extends GeneratedDatabase
       await _createActivities();
       await _createFinance();
       await _createVault();
+      await _createPacking();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 5) {
+      if (from < 1 || from >= to || to != 6) {
         throw StateError('Migração não suportada: $from → $to');
       }
       await transaction(() async {
@@ -95,7 +98,8 @@ class LocalDatabase extends GeneratedDatabase
         }
         if (from < 3) await _createActivities();
         if (from < 4) await _createFinance();
-        await _createVault();
+        if (from < 5) await _createVault();
+        await _createPacking();
       });
     },
   );
@@ -393,6 +397,8 @@ class LocalDatabase extends GeneratedDatabase
         id,
       ]);
       await customStatement('DELETE FROM vault_records WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM packing_items WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM packing_allowances WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -898,5 +904,190 @@ class LocalDatabase extends GeneratedDatabase
       updates: const {},
     );
     if (changed != 1) throw StateError('Anexo não encontrado');
+  }
+
+  Future<void> _createPacking() async {
+    await customStatement('''
+      CREATE TABLE packing_items (
+        trip_id INTEGER NOT NULL,
+        id TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        PRIMARY KEY (trip_id,id),
+        UNIQUE (trip_id,name_key)
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE packing_allowances (
+        trip_id INTEGER NOT NULL,
+        traveler TEXT NOT NULL,
+        bag TEXT NOT NULL,
+        limit_grams INTEGER,
+        empty_grams INTEGER NOT NULL,
+        PRIMARY KEY (trip_id,traveler,bag)
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE packing_templates (
+        id TEXT PRIMARY KEY,
+        name_key TEXT NOT NULL UNIQUE,
+        payload TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _requirePackingTrip(int tripId) async {
+    final row = await customSelect(
+      'SELECT id FROM trips WHERE id=?',
+      variables: [Variable<int>(tripId)],
+    ).getSingleOrNull();
+    if (row == null) throw StateError('Viagem não encontrada');
+  }
+
+  @override
+  Future<List<PackingItem>> listPacking(int tripId) async {
+    final rows = await customSelect(
+      'SELECT payload FROM packing_items WHERE trip_id=? ORDER BY rowid',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return [
+      for (final row in rows)
+        PackingItem.fromJson(Map<String,dynamic>.from(jsonDecode(row.read<String>('payload')) as Map)),
+    ];
+  }
+
+  @override
+  Future<void> savePacking(int tripId, PackingItem item, {required bool editing}) async {
+    final error = item.validate();
+    if (error != null) throw ArgumentError(error);
+    await transaction(() async {
+      await _requirePackingTrip(tripId);
+      final payload = jsonEncode(item.toJson());
+      if (editing) {
+        final changed = await customUpdate(
+          'UPDATE packing_items SET name_key=?,payload=? WHERE trip_id=? AND id=?',
+          variables: [Variable<String>(item.dedupKey),Variable<String>(payload),Variable<int>(tripId),Variable<String>(item.id)],
+          updates: const {},
+        );
+        if (changed != 1) throw StateError('Item não encontrado');
+      } else {
+        if ((await listPacking(tripId)).length >= 2000) throw StateError('Limite de itens');
+        await customStatement(
+          'INSERT INTO packing_items(trip_id,id,name_key,payload) VALUES(?,?,?,?)',
+          [tripId,item.id,item.dedupKey,payload],
+        );
+      }
+    });
+  }
+
+  @override
+  Future<int> importPacking(int tripId, List<PackingItem> items) async {
+    if (items.length > 500 || items.any((item) => item.validate() != null)) {
+      throw ArgumentError('Lista inválida');
+    }
+    return transaction(() async {
+      await _requirePackingTrip(tripId);
+      final current = await listPacking(tripId);
+      final additions = newPackingItems(current,items);
+      if (current.length + additions.length > 2000) throw StateError('Limite de itens');
+      for (final item in additions) {
+        await customStatement(
+          'INSERT INTO packing_items(trip_id,id,name_key,payload) VALUES(?,?,?,?)',
+          [tripId,item.id,item.dedupKey,jsonEncode(item.toJson())],
+        );
+      }
+      return additions.length;
+    });
+  }
+
+  @override
+  Future<void> deletePacking(int tripId, String id) async {
+    final changed = await customUpdate(
+      'DELETE FROM packing_items WHERE trip_id=? AND id=?',
+      variables: [Variable<int>(tripId),Variable<String>(id)],
+      updates: const {},
+    );
+    if (changed != 1) throw StateError('Item não encontrado');
+  }
+
+  @override
+  Future<List<BagAllowance>> listAllowances(int tripId) async {
+    final rows = await customSelect(
+      'SELECT * FROM packing_allowances WHERE trip_id=? ORDER BY traveler,bag',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return [
+      for (final row in rows)
+        BagAllowance(
+          traveler: row.read<String>('traveler'),
+          bag: BagKind.values.byName(row.read<String>('bag')),
+          limitGrams: row.readNullable<int>('limit_grams'),
+          emptyGrams: row.read<int>('empty_grams'),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> saveAllowance(int tripId, BagAllowance allowance) async {
+    if (!allowance.valid) throw ArgumentError('Limite ou peso inválido');
+    await transaction(() async {
+      await _requirePackingTrip(tripId);
+      await customStatement(
+        'INSERT INTO packing_allowances(trip_id,traveler,bag,limit_grams,empty_grams) VALUES(?,?,?,?,?) '
+        'ON CONFLICT(trip_id,traveler,bag) DO UPDATE SET limit_grams=excluded.limit_grams,empty_grams=excluded.empty_grams',
+        [tripId,allowance.traveler,allowance.bag.name,allowance.limitGrams,allowance.emptyGrams],
+      );
+    });
+  }
+
+  @override
+  Future<List<PackingTemplate>> listPackingTemplates() async {
+    final rows = await customSelect('SELECT id,payload FROM packing_templates ORDER BY name_key').get();
+    return [
+      for (final row in rows)
+        _decodePackingTemplate(row.read<String>('id'),row.read<String>('payload')),
+    ];
+  }
+
+  PackingTemplate _decodePackingTemplate(String id, String payload) {
+    final json = jsonDecode(payload) as Map;
+    return PackingTemplate(
+      id,
+      json['name'] as String,
+      (json['items'] as List).map((item) => PackingItem.fromJson(Map<String,dynamic>.from(item as Map))).toList(),
+    );
+  }
+
+  @override
+  Future<void> savePackingTemplate(PackingTemplate template, {required bool editing}) async {
+    final error = template.validate();
+    if (error != null) throw ArgumentError(error);
+    final payload = jsonEncode({'name':template.name,'items':template.items.map((item) => item.toJson()).toList()});
+    await transaction(() async {
+      if (editing) {
+        final changed = await customUpdate(
+          'UPDATE packing_templates SET name_key=?,payload=? WHERE id=?',
+          variables: [Variable<String>(itemNameKey(template.name)),Variable<String>(payload),Variable<String>(template.id)],
+          updates: const {},
+        );
+        if (changed != 1) throw StateError('Modelo não encontrado');
+      } else {
+        if ((await listPackingTemplates()).length >= 100) throw StateError('Limite de modelos');
+        await customStatement(
+          'INSERT INTO packing_templates(id,name_key,payload) VALUES(?,?,?)',
+          [template.id,itemNameKey(template.name),payload],
+        );
+      }
+    });
+  }
+
+  @override
+  Future<void> deletePackingTemplate(String id) async {
+    final changed = await customUpdate(
+      'DELETE FROM packing_templates WHERE id=?',
+      variables: [Variable<String>(id)],
+      updates: const {},
+    );
+    if (changed != 1) throw StateError('Modelo não encontrado');
   }
 }
