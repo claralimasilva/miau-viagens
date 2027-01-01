@@ -1,4 +1,6 @@
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -354,7 +356,11 @@ class _TripEditorState extends State<TripEditor> {
   }
 
   Future<void> _save() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy || _confirming) return;
+    if (!_form.currentState!.validate()) {
+      setState(() => _error = 'Revise os campos indicados antes de salvar.');
+      return;
+    }
     final start = fromBrazilianDate(_start.text);
     final end = fromBrazilianDate(_end.text);
     if ((_start.text.trim().isNotEmpty && start == null) ||
@@ -503,7 +509,12 @@ class _TripEditorState extends State<TripEditor> {
                     child: const Text('Escolher foto da capa'),
                   ),
                   const SizedBox(height: 16),
-                  _field(_title, 'Nome da viagem', keyName: 'title', limit: 120),
+                  _field(
+                    _title,
+                    'Nome da viagem',
+                    keyName: 'title',
+                    limit: 120,
+                  ),
                   const SizedBox(height: 12),
                   _field(
                     _destination,
@@ -532,7 +543,10 @@ class _TripEditorState extends State<TripEditor> {
                   const SizedBox(height: 12),
                   _field(_country, 'País', keyName: 'country', limit: 100),
                   const SizedBox(height: 12),
-                  Text('Status', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Status',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,

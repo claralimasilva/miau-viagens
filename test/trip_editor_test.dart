@@ -56,7 +56,7 @@ void main() {
     await tester.enterText(title, 'Férias');
     await tester.ensureVisible(destination);
     await tester.enterText(destination, 'Fortaleza');
-    tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);
