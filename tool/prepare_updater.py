@@ -46,13 +46,21 @@ assert re.fullmatch(
 kotlin.write_text(
     """package br.com.miau.viagens
 
+import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
+    private var covers: CoverPicker? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
+        covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+    }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (covers?.onActivityResult(requestCode, resultCode, data) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
     }
 }
 """
@@ -61,6 +69,7 @@ class MainActivity : FlutterActivity() {
 java_dir = main / "java/br/com/miau/viagens"
 java_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "ApkUpdater.java", java_dir / "ApkUpdater.java")
+shutil.copy2(root / "android-overlay/covers/CoverPicker.java", java_dir / "CoverPicker.java")
 xml_dir = main / "res/xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_paths.xml")

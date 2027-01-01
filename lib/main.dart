@@ -57,7 +57,11 @@ class _BootstrapState extends State<Bootstrap> {
       future: _opening,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          return ViagensApp(store: _database!, initial: snapshot.data!);
+          return ViagensApp(
+            store: _database!,
+            initial: snapshot.data!,
+            trips: _database!,
+          );
         }
         return MaterialApp(
           theme: miauTheme(Brightness.light),
