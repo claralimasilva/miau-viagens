@@ -66,12 +66,14 @@ class TripSummary extends StatelessWidget {
     required this.trip,
     required this.today,
     required this.onOpen,
+    this.onItinerary,
     this.highlight = false,
   });
 
   final Trip trip;
   final DateTime today;
   final VoidCallback onOpen;
+  final VoidCallback? onItinerary;
   final bool highlight;
 
   @override
@@ -113,6 +115,14 @@ class TripSummary extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
+            if (onItinerary != null) ...[
+              FilledButton(
+                key: ValueKey('trip-itinerary-${trip.id}'),
+                onPressed: onItinerary,
+                child: const Text('Roteiro e calendário'),
+              ),
+              const SizedBox(height: 8),
+            ],
             OutlinedButton(
               key: ValueKey('trip-open-${trip.id}'),
               onPressed: onOpen,
@@ -132,12 +142,14 @@ class TripsPage extends StatefulWidget {
     required this.today,
     required this.onAdd,
     required this.onOpen,
+    this.onItinerary,
   });
 
   final List<Trip> trips;
   final DateTime today;
   final VoidCallback onAdd;
   final ValueChanged<Trip> onOpen;
+  final ValueChanged<Trip>? onItinerary;
 
   @override
   State<TripsPage> createState() => _TripsPageState();
@@ -210,6 +222,9 @@ class _TripsPageState extends State<TripsPage> {
               trip: trip,
               today: widget.today,
               onOpen: () => widget.onOpen(trip),
+              onItinerary: widget.onItinerary == null
+                  ? null
+                  : () => widget.onItinerary!(trip),
             ),
             const SizedBox(height: 12),
           ],

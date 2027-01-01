@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import 'package:drift/drift.dart';
 
+import 'itinerary.dart';
 import 'trips.dart';
 
 enum Appearance { automatic, day, night }
@@ -41,14 +42,14 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Local schema v2 adds trips without changing existing preferences.
+/// Schema v3 adds itineraries without replacing trips, drafts or covers.
 class LocalDatabase extends GeneratedDatabase
-    implements PreferenceStore, TripStore, TripDraftStore {
+    implements PreferenceStore, TripStore, TripDraftStore, ItineraryStore {
   LocalDatabase(super.executor, {this.coverDirectory});
   final Directory? coverDirectory;
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -70,16 +71,19 @@ class LocalDatabase extends GeneratedDatabase
       ''');
       await _createTrips();
       await _createDrafts();
+      await _createActivities();
     },
     onUpgrade: (_, from, to) async {
-      if (from == 1 && to == 2) {
-        await transaction(() async {
-          await _createTrips();
-          await _createDrafts();
-        });
-      } else {
+      if (from < 1 || from >= to || to != 3) {
         throw StateError('Migração não suportada: $from → $to');
       }
+      await transaction(() async {
+        if (from == 1) {
+          await _createTrips();
+          await _createDrafts();
+        }
+        await _createActivities();
+      });
     },
   );
 
@@ -364,9 +368,160 @@ class LocalDatabase extends GeneratedDatabase
       await customStatement('DELETE FROM trip_drafts WHERE draft_key=?', [
         _draftKey(id),
       ]);
+      await customStatement(
+        'DELETE FROM itinerary_activities WHERE trip_id=?',
+        [id],
+      );
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
     await _cleanCover(oldDraft);
+  }
+
+  Future<void> _createActivities() async {
+    await customStatement('''
+      CREATE TABLE itinerary_activities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id INTEGER NOT NULL,
+        day TEXT NOT NULL,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN (
+          'attraction','restaurant','transport','freeTime','other'
+        )),
+        minute INTEGER CHECK (minute IS NULL OR minute BETWEEN 0 AND 1439),
+        duration INTEGER CHECK (duration IS NULL OR duration BETWEEN 1 AND 1440),
+        place TEXT NOT NULL,
+        notes TEXT NOT NULL,
+        zone TEXT NOT NULL,
+        position INTEGER NOT NULL CHECK (position >= 0)
+      )
+    ''');
+    await customStatement(
+      'CREATE INDEX itinerary_trip_day ON itinerary_activities(trip_id,day,position,id)',
+    );
+  }
+
+  @override
+  Future<List<ItineraryActivity>> listActivities(int tripId) async {
+    final rows = await customSelect(
+      'SELECT * FROM itinerary_activities WHERE trip_id=? ORDER BY day,position,id',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return [
+      for (final row in rows)
+        ItineraryActivity(
+          id: row.read<int>('id'),
+          tripId: row.read<int>('trip_id'),
+          day: row.read<String>('day'),
+          title: row.read<String>('title'),
+          kind: ActivityKind.values.byName(row.read<String>('kind')),
+          minute: row.readNullable<int>('minute'),
+          duration: row.readNullable<int>('duration'),
+          place: row.read<String>('place'),
+          notes: row.read<String>('notes'),
+          zone: row.read<String>('zone'),
+          position: row.read<int>('position'),
+        ),
+    ];
+  }
+
+  @override
+  Future<ItineraryActivity> saveActivity(ItineraryActivity activity) async {
+    final error = activity.validate();
+    if (error != null) throw ArgumentError(error);
+    return transaction(() async {
+      final parent = await customSelect(
+        'SELECT id FROM trips WHERE id=?',
+        variables: [Variable<int>(activity.tripId)],
+      ).getSingleOrNull();
+      if (parent == null) throw StateError('Viagem não encontrada');
+      final old = activity.id == null
+          ? null
+          : await customSelect(
+              'SELECT day,position FROM itinerary_activities WHERE id=? AND trip_id=?',
+              variables: [
+                Variable<int>(activity.id!),
+                Variable<int>(activity.tripId),
+              ],
+            ).getSingleOrNull();
+      if (activity.id != null && old == null) {
+        throw StateError('Atividade não encontrada');
+      }
+      final sameDay = old != null && old.read<String>('day') == activity.day;
+      final position = sameDay
+          ? old.read<int>('position')
+          : (await customSelect(
+              'SELECT COALESCE(MAX(position),-1)+1 AS next FROM itinerary_activities '
+              'WHERE trip_id=? AND day=?',
+              variables: [
+                Variable<int>(activity.tripId),
+                Variable<String>(activity.day),
+              ],
+            ).getSingle()).read<int>('next');
+      final values = [
+        activity.day,
+        activity.title.trim(),
+        activity.kind.name,
+        activity.minute,
+        activity.duration,
+        activity.place.trim(),
+        activity.notes.trim(),
+        activity.zone.trim(),
+        position,
+      ];
+      if (activity.id == null) {
+        await customStatement(
+          'INSERT INTO itinerary_activities(day,title,kind,minute,duration,place,notes,zone,position,trip_id) '
+          'VALUES (?,?,?,?,?,?,?,?,?,?)',
+          [...values, activity.tripId],
+        );
+        final row = await customSelect(
+          'SELECT last_insert_rowid() AS id',
+        ).getSingle();
+        return activity.withIdentity(row.read<int>('id'), position);
+      }
+      await customStatement(
+        'UPDATE itinerary_activities SET day=?,title=?,kind=?,minute=?,duration=?,place=?,notes=?,zone=?,position=? '
+        'WHERE id=? AND trip_id=?',
+        [...values, activity.id, activity.tripId],
+      );
+      return activity.withIdentity(activity.id!, position);
+    });
+  }
+
+  @override
+  Future<void> deleteActivity(int tripId, int id) async {
+    final changed = await customUpdate(
+      'DELETE FROM itinerary_activities WHERE id=? AND trip_id=?',
+      variables: [Variable<int>(id), Variable<int>(tripId)],
+      updates: const {},
+    );
+    if (changed != 1) throw StateError('Atividade não encontrada');
+  }
+
+  @override
+  Future<void> reorderActivities(
+    int tripId,
+    String day,
+    List<int> ids,
+  ) async {
+    await transaction(() async {
+      final rows = await customSelect(
+        'SELECT id FROM itinerary_activities WHERE trip_id=? AND day=?',
+        variables: [Variable<int>(tripId), Variable<String>(day)],
+      ).get();
+      final expected = rows.map((row) => row.read<int>('id')).toSet();
+      if (ids.length != expected.length ||
+          ids.toSet().length != ids.length ||
+          !expected.containsAll(ids)) {
+        throw StateError('Ordem desatualizada');
+      }
+      for (var i = 0; i < ids.length; i++) {
+        await customStatement(
+          'UPDATE itinerary_activities SET position=? WHERE id=? AND trip_id=? AND day=?',
+          [i, ids[i], tripId, day],
+        );
+      }
+    });
   }
 }

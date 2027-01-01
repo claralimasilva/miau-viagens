@@ -1,4 +1,8 @@
 # Histórico
+## 0.3.0 — Batch 3 (proposto)
+- Roteiros offline por dia, calendário mensal, atividades, horários locais, duração, endereços e observações.
+- Conflitos de horário, reorganização por arrastar ou botões, migração SQLite v3 sem apagar viagens ou rascunhos.
+
 ## 0.2.0 — Batch 2 (proposto, não publicado)
 - Cadastro e gerenciamento offline de viagens, seis status, datas, destinos, acompanhantes e capas locais.
 - Próxima aventura e contagem regressiva calculadas a partir dos registros reais.
