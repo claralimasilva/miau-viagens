@@ -68,6 +68,7 @@ class TripSummary extends StatelessWidget {
     required this.onOpen,
     this.onItinerary,
     this.onFinance,
+    this.onReservations,
     this.highlight = false,
   });
 
@@ -76,6 +77,7 @@ class TripSummary extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback? onItinerary;
   final VoidCallback? onFinance;
+  final VoidCallback? onReservations;
   final bool highlight;
 
   @override
@@ -133,6 +135,14 @@ class TripSummary extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            if (onReservations != null) ...[
+              OutlinedButton(
+                key: ValueKey('trip-reservations-${trip.id}'),
+                onPressed: onReservations,
+                child: const Text('Reservas e documentos'),
+              ),
+              const SizedBox(height: 8),
+            ],
             OutlinedButton(
               key: ValueKey('trip-open-${trip.id}'),
               onPressed: onOpen,
@@ -154,6 +164,7 @@ class TripsPage extends StatefulWidget {
     required this.onOpen,
     this.onItinerary,
     this.onFinance,
+    this.onReservations,
   });
 
   final List<Trip> trips;
@@ -162,6 +173,7 @@ class TripsPage extends StatefulWidget {
   final ValueChanged<Trip> onOpen;
   final ValueChanged<Trip>? onItinerary;
   final ValueChanged<Trip>? onFinance;
+  final ValueChanged<Trip>? onReservations;
 
   @override
   State<TripsPage> createState() => _TripsPageState();
@@ -240,6 +252,9 @@ class _TripsPageState extends State<TripsPage> {
               onFinance: widget.onFinance == null
                   ? null
                   : () => widget.onFinance!(trip),
+              onReservations: widget.onReservations == null
+                  ? null
+                  : () => widget.onReservations!(trip),
             ),
             const SizedBox(height: 12),
           ],
@@ -539,7 +554,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
     _confirming = true;
     final confirm = await _confirm(
       'Excluir viagem?',
-      'A viagem, sua capa, roteiro e finanças serão removidos deste aparelho.',
+      'A viagem, sua capa, roteiro, finanças e documentos serão removidos deste aparelho.',
       'Excluir',
     );
     _confirming = false;
