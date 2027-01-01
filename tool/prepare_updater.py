@@ -64,6 +64,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var covers: CoverPicker? = null
+    private var statements: StatementPicker? = null
     private var callback: String? = null
     private var accountChannel: MethodChannel? = null
     private fun captureCallback(intent: Intent?) {
@@ -84,6 +85,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        statements = StatementPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         captureCallback(intent)
         accountChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.miau.viagens/cover-account")
         accountChannel?.setMethodCallHandler { call, result ->
@@ -101,6 +103,7 @@ class MainActivity : FlutterActivity() {
         }
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (statements?.onActivityResult(requestCode, resultCode, data) == true) return
         if (covers?.onActivityResult(requestCode, resultCode, data) != true) {
             super.onActivityResult(requestCode, resultCode, data)
         }
@@ -113,6 +116,7 @@ java_dir = main / "java/br/com/miau/viagens"
 java_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "ApkUpdater.java", java_dir / "ApkUpdater.java")
 shutil.copy2(root / "android-overlay/covers/CoverPicker.java", java_dir / "CoverPicker.java")
+shutil.copy2(root / "android-overlay/finance/StatementPicker.java", java_dir / "StatementPicker.java")
 xml_dir = main / "res/xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_paths.xml")

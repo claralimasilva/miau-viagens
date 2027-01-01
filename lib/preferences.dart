@@ -50,7 +50,8 @@ class LocalDatabase extends GeneratedDatabase
         TripStore,
         TripDraftStore,
         ItineraryStore,
-        FinanceStore {
+        FinanceStore,
+        FinanceAuxStore {
   LocalDatabase(super.executor, {this.coverDirectory});
   final Directory? coverDirectory;
 
@@ -384,6 +385,7 @@ class LocalDatabase extends GeneratedDatabase
         'DELETE FROM finance_entries WHERE trip_id=?',
         [id],
       );
+      await customStatement('DELETE FROM finance_aux WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -539,12 +541,24 @@ class LocalDatabase extends GeneratedDatabase
         kind TEXT NOT NULL CHECK (kind IN ('expense','budget','savings','transfer')),
         currency TEXT NOT NULL CHECK (length(currency)=3),
         category TEXT NOT NULL,
-        payload TEXT NOT NULL
+        payload TEXT NOT NULL,
+        import_key TEXT
       )
     ''');
     await customStatement(
       'CREATE INDEX finance_trip ON finance_entries(trip_id,currency,id)',
     );
+    await customStatement(
+      'CREATE UNIQUE INDEX finance_import ON finance_entries(trip_id,import_key) WHERE import_key IS NOT NULL',
+    );
+    await customStatement('''
+      CREATE TABLE finance_aux (
+        trip_id INTEGER NOT NULL,
+        key TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        PRIMARY KEY (trip_id,key)
+      )
+    ''');
     await customStatement(
       "CREATE UNIQUE INDEX finance_budget ON finance_entries(trip_id,currency,category) WHERE kind='budget'",
     );
@@ -595,19 +609,21 @@ class LocalDatabase extends GeneratedDatabase
         entry.currency,
         entry.category?.name ?? '',
         jsonEncode(entry.toJson()),
+        entry.importKey,
       ];
       if (entry.id == null) {
         await customStatement(
-          'INSERT INTO finance_entries(kind,currency,category,payload,trip_id) VALUES(?,?,?,?,?)',
+          'INSERT INTO finance_entries(kind,currency,category,payload,import_key,trip_id) VALUES(?,?,?,?,?,?)',
           [...values, entry.tripId],
         );
         final row = await customSelect(
           'SELECT last_insert_rowid() AS id',
         ).getSingle();
+        await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [entry.tripId, financeDraftKey(entry.kind, null)]);
         return entry.withId(row.read<int>('id'));
       }
       final changed = await customUpdate(
-        'UPDATE finance_entries SET kind=?,currency=?,category=?,payload=? WHERE id=? AND trip_id=? AND kind=?',
+        'UPDATE finance_entries SET kind=?,currency=?,category=?,payload=?,import_key=? WHERE id=? AND trip_id=? AND kind=?',
         variables: [
           for (final value in values) Variable<String>(value),
           Variable<int>(entry.id!),
@@ -617,17 +633,45 @@ class LocalDatabase extends GeneratedDatabase
         updates: const {},
       );
       if (changed != 1) throw StateError('Registro não encontrado');
+      await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [entry.tripId, financeDraftKey(entry.kind, entry.id)]);
       return entry;
     });
   }
 
   @override
   Future<void> deleteFinance(int tripId, int id) async {
+    await transaction(() async {
     final changed = await customUpdate(
       'DELETE FROM finance_entries WHERE trip_id=? AND id=?',
       variables: [Variable<int>(tripId), Variable<int>(id)],
       updates: const {},
     );
     if (changed != 1) throw StateError('Registro não encontrado');
+    for (final kind in FinanceKind.values) {
+      await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [tripId, financeDraftKey(kind, id)]);
+    }
+    });
+  }
+
+  @override
+  Future<Map<String, dynamic>?> loadFinanceAux(int tripId, String key) async {
+    final row = await customSelect('SELECT payload FROM finance_aux WHERE trip_id=? AND key=?', variables: [Variable<int>(tripId), Variable<String>(key)]).getSingleOrNull();
+    return row == null ? null : Map<String, dynamic>.from(jsonDecode(row.read<String>('payload')) as Map);
+  }
+
+  @override
+  Future<void> saveFinanceAux(int tripId, String key, Map<String, Object?> data) async {
+    final payload = jsonEncode(data);
+    if (key.length > 100 || payload.length > 262144) throw ArgumentError('Dados auxiliares muito grandes');
+    await transaction(() async {
+      final parent = await customSelect('SELECT id FROM trips WHERE id=?', variables: [Variable<int>(tripId)]).getSingleOrNull();
+      if (parent == null) throw StateError('Viagem não encontrada');
+      await customStatement('INSERT INTO finance_aux(trip_id,key,payload) VALUES(?,?,?) ON CONFLICT(trip_id,key) DO UPDATE SET payload=excluded.payload', [tripId,key,payload]);
+    });
+  }
+
+  @override
+  Future<void> clearFinanceAux(int tripId, String key) async {
+    await customStatement('DELETE FROM finance_aux WHERE trip_id=? AND key=?', [tripId,key]);
   }
 }
