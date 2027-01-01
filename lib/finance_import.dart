@@ -24,10 +24,12 @@ class StatementItem {
     if (RegExp(r'hotel|pousada|airbnb|hosped').hasMatch(label)) {
       return ExpenseCategory.lodging;
     }
-    if (RegExp(r'uber|taxi|voo|aereo|metro|onibus|combustivel').hasMatch(label)) {
+    if (RegExp(r'uber|taxi|voo|aereo|metro|onibus|combustivel')
+        .hasMatch(label)) {
       return ExpenseCategory.transport;
     }
-    if (RegExp(r'restaurante|cafe|padaria|lanche|food|mercado').hasMatch(label)) {
+    if (RegExp(r'restaurante|cafe|padaria|lanche|food|mercado')
+        .hasMatch(label)) {
       return ExpenseCategory.food;
     }
     if (RegExp(r'museu|cinema|passeio|ingresso').hasMatch(label)) {

@@ -482,6 +482,13 @@ class _FinancePageState extends State<FinancePage> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
+            if (_entries != null && _view == _FinanceView.summary) ...[
+              FilledButton(
+                onPressed: _loading ? null : () => _edit(FinanceKind.expense),
+                child: const Text('Nova despesa'),
+              ),
+              const SizedBox(height: 12),
+            ],
             _select<String>(
               'Moeda',
               _currency,
@@ -528,11 +535,6 @@ class _FinancePageState extends State<FinancePage> {
               if (_view == _FinanceView.summary) ...[
                 _summary(entries),
                 if (_aux != null) _consolidated(),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _loading ? null : () => _edit(FinanceKind.expense),
-                  child: const Text('Nova despesa'),
-                ),
               ] else if (_view == _FinanceView.installments)
                 _installments(entries)
               else ...[
