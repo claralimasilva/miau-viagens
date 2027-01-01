@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "app": "miau-viagens",
+  "packageName": "br.com.miau.viagens",
+  "status": "not-published",
+  "versionCode": 0,
+  "signingCertificateSha256": "3548d0d19fa7e1061feb700281d8d96d8b2fc253d8fbfa65a84d2cdcf0c2834e"
+}
