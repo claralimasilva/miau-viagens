@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import 'package:drift/drift.dart';
 
+import 'finance.dart';
 import 'itinerary.dart';
 import 'trips.dart';
 
@@ -42,14 +43,19 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v3 adds itineraries without replacing trips, drafts or covers.
+/// Schema v4 adds finance records without altering earlier data.
 class LocalDatabase extends GeneratedDatabase
-    implements PreferenceStore, TripStore, TripDraftStore, ItineraryStore {
+    implements
+        PreferenceStore,
+        TripStore,
+        TripDraftStore,
+        ItineraryStore,
+        FinanceStore {
   LocalDatabase(super.executor, {this.coverDirectory});
   final Directory? coverDirectory;
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -72,9 +78,10 @@ class LocalDatabase extends GeneratedDatabase
       await _createTrips();
       await _createDrafts();
       await _createActivities();
+      await _createFinance();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 3) {
+      if (from < 1 || from >= to || to != 4) {
         throw StateError('Migração não suportada: $from → $to');
       }
       await transaction(() async {
@@ -82,7 +89,8 @@ class LocalDatabase extends GeneratedDatabase
           await _createTrips();
           await _createDrafts();
         }
-        await _createActivities();
+        if (from < 3) await _createActivities();
+        await _createFinance();
       });
     },
   );
@@ -372,6 +380,10 @@ class LocalDatabase extends GeneratedDatabase
         'DELETE FROM itinerary_activities WHERE trip_id=?',
         [id],
       );
+      await customStatement(
+        'DELETE FROM finance_entries WHERE trip_id=?',
+        [id],
+      );
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -517,5 +529,105 @@ class LocalDatabase extends GeneratedDatabase
         );
       }
     });
+  }
+
+  Future<void> _createFinance() async {
+    await customStatement('''
+      CREATE TABLE finance_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trip_id INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('expense','budget','savings','transfer')),
+        currency TEXT NOT NULL CHECK (length(currency)=3),
+        category TEXT NOT NULL,
+        payload TEXT NOT NULL
+      )
+    ''');
+    await customStatement(
+      'CREATE INDEX finance_trip ON finance_entries(trip_id,currency,id)',
+    );
+    await customStatement(
+      "CREATE UNIQUE INDEX finance_budget ON finance_entries(trip_id,currency,category) WHERE kind='budget'",
+    );
+  }
+
+  @override
+  Future<List<FinanceEntry>> listFinance(int tripId) async {
+    final rows = await customSelect(
+      'SELECT id,payload FROM finance_entries WHERE trip_id=? ORDER BY id',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return [
+      for (final row in rows)
+        FinanceEntry.fromJson(
+          row.read<int>('id'),
+          tripId,
+          Map<String, dynamic>.from(
+            jsonDecode(row.read<String>('payload')) as Map,
+          ),
+        ),
+    ];
+  }
+
+  @override
+  Future<FinanceEntry> saveFinance(FinanceEntry entry) async {
+    final error = entry.validate();
+    if (error != null) throw ArgumentError(error);
+    return transaction(() async {
+      final trip = await customSelect(
+        'SELECT id FROM trips WHERE id=?',
+        variables: [Variable<int>(entry.tripId)],
+      ).getSingleOrNull();
+      if (trip == null) throw StateError('Viagem não encontrada');
+      if (entry.kind == FinanceKind.budget) {
+        final duplicate = await customSelect(
+          "SELECT id FROM finance_entries WHERE trip_id=? AND currency=? AND category=? AND kind='budget' AND id<>?",
+          variables: [
+            Variable<int>(entry.tripId),
+            Variable<String>(entry.currency),
+            Variable<String>(entry.category?.name ?? ''),
+            Variable<int>(entry.id ?? -1),
+          ],
+        ).getSingleOrNull();
+        if (duplicate != null) throw StateError('Orçamento já cadastrado');
+      }
+      final values = [
+        entry.kind.name,
+        entry.currency,
+        entry.category?.name ?? '',
+        jsonEncode(entry.toJson()),
+      ];
+      if (entry.id == null) {
+        await customStatement(
+          'INSERT INTO finance_entries(kind,currency,category,payload,trip_id) VALUES(?,?,?,?,?)',
+          [...values, entry.tripId],
+        );
+        final row = await customSelect(
+          'SELECT last_insert_rowid() AS id',
+        ).getSingle();
+        return entry.withId(row.read<int>('id'));
+      }
+      final changed = await customUpdate(
+        'UPDATE finance_entries SET kind=?,currency=?,category=?,payload=? WHERE id=? AND trip_id=? AND kind=?',
+        variables: [
+          for (final value in values) Variable<String>(value),
+          Variable<int>(entry.id!),
+          Variable<int>(entry.tripId),
+          Variable<String>(entry.kind.name),
+        ],
+        updates: const {},
+      );
+      if (changed != 1) throw StateError('Registro não encontrado');
+      return entry;
+    });
+  }
+
+  @override
+  Future<void> deleteFinance(int tripId, int id) async {
+    final changed = await customUpdate(
+      'DELETE FROM finance_entries WHERE trip_id=? AND id=?',
+      variables: [Variable<int>(tripId), Variable<int>(id)],
+      updates: const {},
+    );
+    if (changed != 1) throw StateError('Registro não encontrado');
   }
 }

@@ -67,6 +67,7 @@ class TripSummary extends StatelessWidget {
     required this.today,
     required this.onOpen,
     this.onItinerary,
+    this.onFinance,
     this.highlight = false,
   });
 
@@ -74,6 +75,7 @@ class TripSummary extends StatelessWidget {
   final DateTime today;
   final VoidCallback onOpen;
   final VoidCallback? onItinerary;
+  final VoidCallback? onFinance;
   final bool highlight;
 
   @override
@@ -123,6 +125,14 @@ class TripSummary extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            if (onFinance != null) ...[
+              OutlinedButton(
+                key: ValueKey('trip-finance-${trip.id}'),
+                onPressed: onFinance,
+                child: const Text('Orçamento e despesas'),
+              ),
+              const SizedBox(height: 8),
+            ],
             OutlinedButton(
               key: ValueKey('trip-open-${trip.id}'),
               onPressed: onOpen,
@@ -143,6 +153,7 @@ class TripsPage extends StatefulWidget {
     required this.onAdd,
     required this.onOpen,
     this.onItinerary,
+    this.onFinance,
   });
 
   final List<Trip> trips;
@@ -150,6 +161,7 @@ class TripsPage extends StatefulWidget {
   final VoidCallback onAdd;
   final ValueChanged<Trip> onOpen;
   final ValueChanged<Trip>? onItinerary;
+  final ValueChanged<Trip>? onFinance;
 
   @override
   State<TripsPage> createState() => _TripsPageState();
@@ -225,6 +237,9 @@ class _TripsPageState extends State<TripsPage> {
               onItinerary: widget.onItinerary == null
                   ? null
                   : () => widget.onItinerary!(trip),
+              onFinance: widget.onFinance == null
+                  ? null
+                  : () => widget.onFinance!(trip),
             ),
             const SizedBox(height: 12),
           ],
@@ -524,7 +539,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
     _confirming = true;
     final confirm = await _confirm(
       'Excluir viagem?',
-      'A viagem, sua capa e seu roteiro serão removidos deste aparelho.',
+      'A viagem, sua capa, roteiro e finanças serão removidos deste aparelho.',
       'Excluir',
     );
     _confirming = false;

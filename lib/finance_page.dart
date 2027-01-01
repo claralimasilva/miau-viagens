@@ -1,0 +1,831 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'finance.dart';
+import 'itinerary.dart' show civilIso;
+import 'trips.dart';
+
+enum _FinanceView {
+  summary('Resumo'),
+  expense('Despesas'),
+  budget('Orçamento'),
+  savings('Metas'),
+  transfer('Reembolsos'),
+  installments('Parcelas');
+
+  const _FinanceView(this.label);
+  final String label;
+}
+
+class FinancePage extends StatefulWidget {
+  const FinancePage({super.key, required this.trip, required this.store});
+
+  final Trip trip;
+  final FinanceStore store;
+
+  @override
+  State<FinancePage> createState() => _FinancePageState();
+}
+
+class _FinancePageState extends State<FinancePage> {
+  List<FinanceEntry>? _entries;
+  bool _loading = false;
+  bool _editing = false;
+  String? _error;
+  String _currency = 'BRL';
+  _FinanceView _view = _FinanceView.summary;
+  late String _month = civilIso(DateTime.now()).substring(0, 7);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final values = await widget.store.listFinance(widget.trip.id!);
+      if (mounted) setState(() => _entries = values);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Não foi possível abrir as finanças.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  List<String> get _participants {
+    final result = <String>{
+      selfParticipant,
+      for (final name in widget.trip.companions) participantKey(name),
+    };
+    for (final e in _entries ?? <FinanceEntry>[]) {
+      if (e.kind == FinanceKind.expense || e.kind == FinanceKind.transfer) {
+        result.add(e.payer);
+        result.addAll(e.weights.keys);
+        if (e.recipient != null) result.add(e.recipient!);
+      }
+    }
+    return result.toList();
+  }
+
+  Future<void> _edit(FinanceKind kind, [FinanceEntry? initial]) async {
+    if (_editing || _loading || _entries == null) return;
+    _editing = true;
+    try {
+      final result = await Navigator.of(context).push<FinanceChange>(
+        MaterialPageRoute(
+          builder: (_) => FinanceEditor(
+            tripId: widget.trip.id!,
+            store: widget.store,
+            kind: kind,
+            currency: _currency,
+            participants: _participants,
+            initial: initial,
+            existing: _entries!,
+          ),
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() {
+        final updated = result.entry;
+        _entries = [
+          for (final entry in _entries!)
+            if (entry.id != (updated?.id ?? result.deletedId)) entry,
+          if (updated != null) updated,
+        ]..sort((a, b) => a.id!.compareTo(b.id!));
+        if (updated != null) _currency = updated.currency;
+      });
+    } finally {
+      _editing = false;
+    }
+  }
+
+  FinanceKind? get _kind => switch (_view) {
+    _FinanceView.expense => FinanceKind.expense,
+    _FinanceView.budget => FinanceKind.budget,
+    _FinanceView.savings => FinanceKind.savings,
+    _FinanceView.transfer => FinanceKind.transfer,
+    _ => null,
+  };
+
+  Widget _summary(List<FinanceEntry> entries) {
+    final totals = FinanceTotals(entries);
+    final budgets = entries.where((e) => e.kind == FinanceKind.budget);
+    final overall = budgets.where((e) => e.category == null).firstOrNull;
+    final categoryLimits = budgets.where((e) => e.category != null).toList();
+    final limit = overall?.amount ??
+        (categoryLimits.isEmpty
+            ? null
+            : categoryLimits.fold<int>(0, (sum, e) => sum + e.amount));
+    final accounts = balances(entries);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Planejamento em $_currency',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text('Previsto: ${money(totals.planned, _currency)}'),
+                Text('Realizado (contratado): ${money(totals.actual, _currency)}'),
+                Text('Comprometido: ${money(totals.committed, _currency)}'),
+                Text('Já pago: ${money(totals.paid, _currency)}'),
+                Text(
+                  'A pagar de despesas contratadas: '
+                  '${money(totals.actual - totals.paid, _currency)}',
+                ),
+                if (limit != null) ...[
+                  const SizedBox(height: 8),
+                  Text('Limite: ${money(limit, _currency)}'),
+                  Text(
+                    'Saldo do orçamento: '
+                    '${money(limit - totals.committed, _currency)}',
+                  ),
+                  LinearProgressIndicator(
+                    value: (totals.committed / limit).clamp(0.0, 1.0).toDouble(),
+                    semanticsLabel: 'Orçamento comprometido',
+                  ),
+                  if (totals.committed > limit)
+                    const Text('Orçamento ultrapassado'),
+                ] else
+                  const Text('Defina um orçamento para calcular o saldo.'),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text('Por categoria', style: Theme.of(context).textTheme.titleMedium),
+        for (final category in ExpenseCategory.values)
+          if (entries.any(
+            (e) => e.category == category &&
+                (e.kind == FinanceKind.expense || e.kind == FinanceKind.budget),
+          ))
+            _categorySummary(entries, category),
+        const SizedBox(height: 12),
+        Text('Acertos entre pessoas', style: Theme.of(context).textTheme.titleMedium),
+        const Text('Considera apenas despesas já pagas e reembolsos registrados.'),
+        if (accounts.isEmpty) const Text('Nenhum saldo registrado.'),
+        for (final account in accounts.entries)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '${participantLabel(account.key)}: '
+              '${account.value == 0 ? 'quitado' : account.value > 0 ? 'a receber' : 'a pagar'} '
+              '${money(account.value.abs(), _currency)}',
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _categorySummary(
+    List<FinanceEntry> entries,
+    ExpenseCategory category,
+  ) {
+    final matching = entries.where((e) => e.category == category);
+    final total = FinanceTotals(matching);
+    final limit = matching.where((e) => e.kind == FinanceKind.budget).firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        '${category.label}: ${money(total.committed, _currency)} comprometidos'
+        '${limit == null ? '' : ' · saldo ${money(limit.amount - total.committed, _currency)}'}',
+      ),
+    );
+  }
+
+  Widget _installments(List<FinanceEntry> entries) {
+    final installments = schedule(entries);
+    final months = <String>{
+      civilIso(DateTime.now()).substring(0, 7),
+      _month,
+      for (final installment in installments) installment.date.substring(0, 7),
+    }.toList()..sort();
+    final selected = installments.where((i) => i.date.startsWith(_month)).toList();
+    final total = selected.fold<int>(0, (sum, i) => sum + i.amount);
+    final paid = selected.where((i) => i.paid).fold<int>(
+      0,
+      (sum, i) => sum + i.amount,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _select(
+          'Mês de vencimento',
+          _month,
+          months,
+          (m) => '${m.substring(5)}/${m.substring(0, 4)}',
+          (m) => setState(() => _month = m),
+        ),
+        Text('Previsto/contratado: ${money(total, _currency)}'),
+        Text('Pago: ${money(paid, _currency)}'),
+        Text('Pendente: ${money(total - paid, _currency)}'),
+        const SizedBox(height: 8),
+        if (selected.isEmpty) const Text('Nenhuma parcela neste mês.'),
+        for (final i in selected)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(i.entry.title, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    '${formatDate(i.date)} · ${i.index + 1}/${i.entry.installments} '
+                    '· ${money(i.amount, _currency)}',
+                  ),
+                  Text(
+                    i.paid
+                        ? 'Paga'
+                        : i.entry.actual == null
+                        ? 'Estimativa'
+                        : 'Pendente',
+                  ),
+                  TextButton(
+                    onPressed: () => _edit(FinanceKind.expense, i.entry),
+                    child: const Text('Editar pagamento'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _entryCard(FinanceEntry entry) {
+    final currency = entry.currency;
+    final details = switch (entry.kind) {
+      FinanceKind.expense => [
+        entry.category!.label,
+        'Previsto: ${money(entry.amount, currency)}',
+        if (entry.actual != null)
+          'Realizado: ${money(entry.actual!, currency)}',
+        'Pago: ${money(entry.paidAmount, currency)} '
+            '(${entry.paid}/${entry.installments} parcelas)',
+        'Primeiro vencimento: ${formatDate(entry.date)}',
+        'Pagador: ${participantLabel(entry.payer)}',
+        for (final share in splitAmount(entry.committed, entry.weights).entries)
+          'Cota de ${participantLabel(share.key)}: ${money(share.value, currency)}',
+      ],
+      FinanceKind.budget => [
+        entry.category?.label ?? 'Orçamento geral',
+        'Limite: ${money(entry.amount, currency)}',
+      ],
+      FinanceKind.savings => [
+        'Meta: ${money(entry.amount, currency)}',
+        'Guardado: ${money(entry.saved, currency)}',
+        'Prazo: ${formatDate(entry.date)}',
+        'Falta guardar por mês: ${money(monthlySaving(entry, DateTime.now()), currency)}',
+        if (daysUntil(entry.date!, DateTime.now()) < 0 && entry.saved < entry.amount)
+          'Meta atrasada',
+      ],
+      FinanceKind.transfer => [
+        '${participantLabel(entry.payer)} → ${participantLabel(entry.recipient!)}',
+        money(entry.amount, currency),
+        formatDate(entry.date),
+      ],
+    };
+    return Card(
+      key: ValueKey('finance-${entry.id}'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(entry.title, style: Theme.of(context).textTheme.titleMedium),
+            for (final detail in details) Text(detail),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _loading ? null : () => _edit(entry.kind, entry),
+              child: const Text('Editar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = (_entries ?? <FinanceEntry>[])
+        .where((e) => e.currency == _currency)
+        .toList();
+    final kind = _kind;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Orçamento e despesas')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(widget.trip.title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            _select(
+              'Moeda',
+              _currency,
+              currencyDigits.keys.toList(),
+              (value) => value,
+              (value) => setState(() => _currency = value),
+            ),
+            const Text('Cada moeda tem seus próprios totais. Não há câmbio automático.'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final view in _FinanceView.values)
+                  ChoiceChip(
+                    label: Text(view.label),
+                    selected: _view == view,
+                    onSelected: (_) => setState(() => _view = view),
+                  ),
+              ],
+            ),
+            if (_loading) const LinearProgressIndicator(),
+            if (_error != null) ...[
+              Text(_error!),
+              OutlinedButton(onPressed: _load, child: const Text('Tentar novamente')),
+            ],
+            if (_entries != null) ...[
+              const SizedBox(height: 12),
+              if (kind != null)
+                FilledButton(
+                  onPressed: _loading ? null : () => _edit(kind),
+                  child: const Text('Adicionar registro'),
+                ),
+              if (_view == _FinanceView.summary) ...[
+                _summary(entries),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: _loading ? null : () => _edit(FinanceKind.expense),
+                  child: const Text('Nova despesa'),
+                ),
+              ] else if (_view == _FinanceView.installments)
+                _installments(entries)
+              else ...[
+                if (!entries.any((e) => e.kind == kind))
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('Nenhum registro nesta moeda.'),
+                  ),
+                for (final entry in entries)
+                  if (entry.kind == kind) _entryCard(entry),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Widget _select<T>(
+  String label,
+  T value,
+  List<T> items,
+  String Function(T) labelFor,
+  ValueChanged<T>? onChanged,
+) {
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: InputDecorator(
+      decoration: InputDecoration(labelText: label),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          isExpanded: true,
+          value: value,
+          itemHeight: null,
+          items: [
+            for (final item in items)
+              DropdownMenuItem(value: item, child: Text(labelFor(item))),
+          ],
+          onChanged: onChanged == null
+              ? null
+              : (value) {
+                  if (value != null) onChanged(value);
+                },
+        ),
+      ),
+    ),
+  );
+}
+
+class FinanceChange {
+  const FinanceChange.saved(this.entry) : deletedId = null;
+  const FinanceChange.deleted(this.deletedId) : entry = null;
+
+  final FinanceEntry? entry;
+  final int? deletedId;
+}
+
+class FinanceEditor extends StatefulWidget {
+  const FinanceEditor({
+    super.key,
+    required this.tripId,
+    required this.store,
+    required this.kind,
+    required this.currency,
+    required this.participants,
+    required this.existing,
+    this.initial,
+  });
+
+  final int tripId;
+  final FinanceStore store;
+  final FinanceKind kind;
+  final String currency;
+  final List<String> participants;
+  final List<FinanceEntry> existing;
+  final FinanceEntry? initial;
+
+  @override
+  State<FinanceEditor> createState() => _FinanceEditorState();
+}
+
+class _FinanceEditorState extends State<FinanceEditor> {
+  late String _currency = widget.initial?.currency ?? widget.currency;
+  late String _category = widget.initial?.category?.name ??
+      (widget.kind == FinanceKind.budget ? 'all' : ExpenseCategory.other.name);
+  late String _payer = widget.initial?.payer ?? selfParticipant;
+  late String _recipient = widget.initial?.recipient ??
+      widget.participants.firstWhere(
+        (p) => p != selfParticipant,
+        orElse: () => selfParticipant,
+      );
+  late final Map<String, int> _weights = Map.of(
+    widget.initial?.weights ?? {selfParticipant: 1},
+  );
+  late final _title = TextEditingController(text: widget.initial?.title);
+  late final _amount = TextEditingController(
+    text: widget.initial == null ? '' : moneyInput(widget.initial!.amount, _currency),
+  );
+  late final _actual = TextEditingController(
+    text: widget.initial?.actual == null
+        ? ''
+        : moneyInput(widget.initial!.actual!, _currency),
+  );
+  late final _date = TextEditingController(
+    text: formatDate(widget.initial?.date ?? civilIso(DateTime.now())),
+  );
+  late final _count = TextEditingController(
+    text: (widget.initial?.installments ?? 1).toString(),
+  );
+  late final _paid = TextEditingController(
+    text: (widget.initial?.paid ?? 0).toString(),
+  );
+  late final _saved = TextEditingController(
+    text: moneyInput(widget.initial?.saved ?? 0, _currency),
+  );
+  bool _busy = false;
+  bool _dirty = false;
+  bool _allowPop = false;
+  bool _confirming = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final field in [_title, _amount, _actual, _date, _count, _paid, _saved]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  void _finish(FinanceChange? change) {
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop(change);
+    });
+  }
+
+  Future<bool> _confirm(String title, String detail, String action) async {
+    if (_confirming) return false;
+    _confirming = true;
+    try {
+      return await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              scrollable: true,
+              title: Text(title),
+              content: Text(detail),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(action),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy || _confirming) return;
+    final expense = widget.kind == FinanceKind.expense;
+    final savings = widget.kind == FinanceKind.savings;
+    final transfer = widget.kind == FinanceKind.transfer;
+    final amount = expense && _amount.text.trim().isEmpty
+        ? 0
+        : parseMoney(_amount.text, _currency);
+    final actual = parseMoney(_actual.text, _currency);
+    final date = fromBrazilianDate(_date.text);
+    final count = int.tryParse(_count.text.trim());
+    final paid = int.tryParse(_paid.text.trim());
+    final saved = parseMoney(_saved.text, _currency);
+    if (amount == null ||
+        (expense && _actual.text.trim().isNotEmpty && actual == null) ||
+        (expense && (count == null || paid == null || date == null)) ||
+        (savings && (saved == null || date == null)) ||
+        (transfer && date == null)) {
+      setState(() => _error = 'Revise os valores, parcelas e datas informados.');
+      return;
+    }
+    final entry = FinanceEntry(
+      id: widget.initial?.id,
+      tripId: widget.tripId,
+      kind: widget.kind,
+      currency: _currency,
+      title: _title.text.trim(),
+      amount: amount,
+      category: (expense || widget.kind == FinanceKind.budget) && _category != 'all'
+          ? ExpenseCategory.values.byName(_category)
+          : null,
+      actual: expense ? actual : null,
+      date: expense || savings || transfer ? date : null,
+      installments: expense ? count! : 1,
+      paid: expense ? paid! : 0,
+      payer: expense || transfer ? _payer : selfParticipant,
+      weights: expense ? Map.of(_weights) : const {},
+      recipient: transfer ? _recipient : null,
+      saved: savings ? saved! : 0,
+    );
+    final error = entry.validate();
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    if (widget.kind == FinanceKind.budget &&
+        widget.existing.any(
+          (e) => e.kind == FinanceKind.budget &&
+              e.id != entry.id &&
+              e.currency == entry.currency &&
+              e.category == entry.category,
+        )) {
+      setState(() => _error = 'Já existe um limite para esta moeda e categoria.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final savedEntry = await widget.store.saveFinance(entry);
+      if (mounted) _finish(FinanceChange.saved(savedEntry));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Não foi possível salvar. Os campos foram mantidos.';
+        });
+      }
+    }
+  }
+
+  Future<void> _delete() async {
+    if (_busy || _confirming || widget.initial?.id == null) return;
+    final accepted = await _confirm(
+      'Excluir registro?',
+      'Os totais e saldos serão recalculados.',
+      'Excluir',
+    );
+    if (!accepted || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.store.deleteFinance(widget.tripId, widget.initial!.id!);
+      if (mounted) _finish(FinanceChange.deleted(widget.initial!.id));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Não foi possível excluir. O registro foi mantido.';
+        });
+      }
+    }
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool numeric = false,
+    String? hint,
+    int? limit,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: controller,
+        enabled: !_busy,
+        onChanged: (_) => setState(() => _dirty = true),
+        maxLength: limit,
+        keyboardType: numeric
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : TextInputType.text,
+        decoration: InputDecoration(labelText: label, hintText: hint),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = widget.kind;
+    final expense = kind == FinanceKind.expense;
+    final transfer = kind == FinanceKind.transfer;
+    final savings = kind == FinanceKind.savings;
+    final budget = kind == FinanceKind.budget;
+    return PopScope<FinanceChange>(
+      canPop: _allowPop || (!_dirty && !_busy),
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _busy || _confirming) return;
+        final accepted = await _confirm(
+          'Descartar alterações?',
+          'O registro ainda não foi salvo.',
+          'Descartar',
+        );
+        if (accepted && mounted) _finish(null);
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(kind.label)),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _field(_title, 'Nome do registro', limit: 120),
+                _select(
+                  'Moeda',
+                  _currency,
+                  currencyDigits.keys.toList(),
+                  (value) => value,
+                  _busy
+                      ? null
+                      : (value) => setState(() {
+                          _currency = value;
+                          _dirty = true;
+                        }),
+                ),
+                if (expense || budget)
+                  _select(
+                    'Categoria',
+                    _category,
+                    [
+                      if (budget) 'all',
+                      for (final category in ExpenseCategory.values) category.name,
+                    ],
+                    (value) => value == 'all'
+                        ? 'Orçamento geral'
+                        : ExpenseCategory.values.byName(value).label,
+                    _busy
+                        ? null
+                        : (value) => setState(() {
+                            _category = value;
+                            _dirty = true;
+                          }),
+                  ),
+                const Text('Digite valores sem separador de milhares. Ex.: 125,50.'),
+                const SizedBox(height: 8),
+                _field(
+                  _amount,
+                  expense
+                      ? 'Valor previsto (opcional)'
+                      : savings
+                      ? 'Valor da meta'
+                      : budget
+                      ? 'Limite'
+                      : 'Valor reembolsado',
+                  numeric: true,
+                ),
+                if (expense) ...[
+                  _field(_actual, 'Valor realizado/contratado (opcional)', numeric: true),
+                  _field(_count, 'Número de parcelas', numeric: true),
+                  _field(_paid, 'Parcelas pagas (em ordem)', numeric: true),
+                ],
+                if (expense || savings || transfer)
+                  _field(
+                    _date,
+                    expense
+                        ? 'Primeiro vencimento'
+                        : savings
+                        ? 'Prazo da meta'
+                        : 'Data do reembolso',
+                    hint: 'dd/mm/aaaa',
+                  ),
+                if (savings) _field(_saved, 'Valor já guardado', numeric: true),
+                if (expense || transfer)
+                  _select(
+                    transfer ? 'Quem enviou' : 'Quem pagou',
+                    _payer,
+                    widget.participants,
+                    participantLabel,
+                    _busy
+                        ? null
+                        : (value) => setState(() {
+                            _payer = value;
+                            _dirty = true;
+                          }),
+                  ),
+                if (transfer)
+                  _select(
+                    'Quem recebeu',
+                    _recipient,
+                    widget.participants,
+                    participantLabel,
+                    _busy
+                        ? null
+                        : (value) => setState(() {
+                            _recipient = value;
+                            _dirty = true;
+                          }),
+                  ),
+                if (expense) ...[
+                  Text('Divisão da despesa', style: Theme.of(context).textTheme.titleMedium),
+                  const Text('Marque quem participa. Pesos iguais dividem igualmente; peso 2 representa o dobro da cota de peso 1.'),
+                  for (final person in widget.participants) ...[
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(participantLabel(person)),
+                      value: _weights.containsKey(person),
+                      onChanged: _busy
+                          ? null
+                          : (checked) => setState(() {
+                              if (checked == true) {
+                                _weights[person] = 1;
+                              } else {
+                                _weights.remove(person);
+                              }
+                              _dirty = true;
+                            }),
+                    ),
+                    if (_weights.containsKey(person))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextFormField(
+                          key: ValueKey('weight-$person'),
+                          initialValue: _weights[person].toString(),
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Peso de ${participantLabel(person)} (1–100)',
+                          ),
+                          onChanged: (value) => setState(() {
+                            _weights[person] = int.tryParse(value) ?? 0;
+                            _dirty = true;
+                          }),
+                        ),
+                      ),
+                  ],
+                ],
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                if (_busy) const LinearProgressIndicator(),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: const Text('Salvar registro'),
+                ),
+                if (widget.initial != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _delete,
+                    child: const Text('Excluir registro'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
