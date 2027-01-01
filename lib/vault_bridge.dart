@@ -10,7 +10,7 @@ class VaultPreview {
 
 abstract interface class VaultBridge {
   Future<void> secure(bool active);
-  Future<bool> unlock();
+  Future<bool> unlock({required bool hasRecords});
   Future<void> lock();
   Future<Uint8List> seal(String scope, Uint8List bytes);
   Future<Uint8List> open(String scope, Uint8List bytes);
@@ -27,8 +27,8 @@ class AndroidVaultBridge implements VaultBridge {
   Future<void> secure(bool active) => _channel.invokeMethod<void>('secure', active);
 
   @override
-  Future<bool> unlock() async =>
-      await _channel.invokeMethod<bool>('unlock') ?? false;
+  Future<bool> unlock({required bool hasRecords}) async =>
+      await _channel.invokeMethod<bool>('unlock', hasRecords) ?? false;
 
   @override
   Future<void> lock() => _channel.invokeMethod<void>('lock');

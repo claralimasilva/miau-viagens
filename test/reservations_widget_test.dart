@@ -51,7 +51,7 @@ class TestBridge implements VaultBridge {
   Future<void> secure(bool active) async { secured = active; }
 
   @override
-  Future<bool> unlock() async => accepted && secured;
+  Future<bool> unlock({required bool hasRecords}) async => accepted && secured;
 
   @override
   Future<void> lock() async { locks++; }

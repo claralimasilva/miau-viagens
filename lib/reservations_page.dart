@@ -30,6 +30,7 @@ class _ReservationsPageState extends State<ReservationsPage>
   bool _secure = false;
   bool _unlocked = false;
   bool _authenticating = false;
+  bool _promptOpen = false;
   bool _picking = false;
   bool _busy = false;
   bool _allowPop = false;
@@ -117,7 +118,7 @@ class _ReservationsPageState extends State<ReservationsPage>
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      if (!_authenticating) {
+      if (!_promptOpen) {
         unawaited(_lock());
       }
     }
@@ -162,13 +163,20 @@ class _ReservationsPageState extends State<ReservationsPage>
       _error = null;
     });
     try {
-      final accepted = await widget.bridge.unlock();
+      final encrypted = await widget.store.listReservations(_tripId);
+      if (!mounted || !await _foreground()) return false;
+      _promptOpen = true;
+      final bool accepted;
+      try {
+        accepted = await widget.bridge.unlock(hasRecords: encrypted.isNotEmpty);
+      } finally {
+        _promptOpen = false;
+      }
       if (!accepted || !await _foreground() || !mounted) {
         await _lock(message: 'Cofre bloqueado. Confirme o bloqueio de tela.');
         return false;
       }
       final token = ++_epoch;
-      final encrypted = await widget.store.listReservations(_tripId);
       final records = <Reservation>[];
       for (final item in encrypted) {
         final plain = await widget.bridge.open(
@@ -200,7 +208,7 @@ class _ReservationsPageState extends State<ReservationsPage>
       });
       _timer?.cancel();
       // The native session also expires and the Keystore requires authentication.
-      _timer = Timer(const Duration(seconds: 60), () {
+      _timer = Timer(const Duration(seconds: 180), () {
         unawaited(_lock(message: 'Sessão protegida expirada.'));
       });
       return true;
@@ -571,13 +579,13 @@ class _ReservationsPageState extends State<ReservationsPage>
       Text(record.title, style: Theme.of(context).textTheme.headlineSmall),
       Text('${record.kind.label} · ${record.status.label}'),
       if (record.provider.isNotEmpty) Text('Empresa/local: ${record.provider}'),
-      if (record.code.isNotEmpty) SelectableText('Código/número: ${record.code}'),
+      if (record.code.isNotEmpty) Text('Código/número: ${record.code}'),
       if (record.start != null) Text('Início: ${formatDate(record.start)}'),
       if (record.end != null) Text('Fim: ${formatDate(record.end)}'),
       if (record.expiry != null) Text('Validade: ${formatDate(record.expiry)}'),
       if (expiryNotice(record, DateTime.now()) case final String notice)
         Text(notice, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      if (record.contact.isNotEmpty) SelectableText('Contato: ${record.contact}'),
+      if (record.contact.isNotEmpty) Text('Contato: ${record.contact}'),
       if (record.notes.isNotEmpty) Text(record.notes),
       const SizedBox(height: 12),
       FilledButton(onPressed: _busy ? null : () => _pickAttachment(record), child: const Text('Adicionar PDF, imagem ou QR')),
