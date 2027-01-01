@@ -35,4 +35,28 @@ else:
     assert 'android:roundIcon="@mipmap/ic_launcher_round"' in s
 p.write_text(s)
 PY
-echo 'Scaffold gerado. NÃO use assinatura debug como oficial. Não há release autorizado.'
+python3 - <<'PY'
+from pathlib import Path
+p = Path('android/app/build.gradle.kts')
+s = p.read_text()
+assert 'applicationId = "br.com.miau.viagens"' in s
+assert s.count('signingConfig = signingConfigs.getByName("debug")') == 1
+assert s.count('    buildTypes {') == 1
+s = s.replace('    buildTypes {', '''    signingConfigs {
+        create("permanent") {
+            val path = System.getenv("MIAU_VIAGENS_KEYSTORE")
+            if (!path.isNullOrBlank()) {
+                storeFile = file(path)
+                storeType = "PKCS12"
+                storePassword = System.getenv("MIAU_VIAGENS_STORE_PASSWORD")
+                keyAlias = System.getenv("MIAU_VIAGENS_KEY_ALIAS")
+                keyPassword = System.getenv("MIAU_VIAGENS_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {''')
+s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+              'signingConfig = signingConfigs.getByName("permanent")')
+p.write_text(s)
+PY
+echo 'Scaffold gerado; release exige assinatura permanente.'

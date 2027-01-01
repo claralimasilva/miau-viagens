@@ -1,6 +1,10 @@
-name: Qualidade Flutter
+name: Miau Viagens Android
 on:
   pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -9,3 +13,77 @@ jobs:
     with:
       flutter_version: '3.50.3'
       enforce_lockfile: false
+  release:
+    needs: flutter
+    if: github.repository == 'claralimasilva/miau-viagens' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: miau-viagens-release
+    permissions:
+      contents: write
+    concurrency:
+      group: miau-viagens-official-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Plan release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tool/plan_release.sh
+      - uses: actions/setup-java@v4
+        if: steps.plan.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295
+        if: steps.plan.outputs.build == 'true'
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Prepare Android and dependencies
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          bash tool/prepare_android.sh
+          flutter pub get
+      - name: Build signed APK and verify certificate
+        if: steps.plan.outputs.build == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          MIAU_VIAGENS_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MIAU_VIAGENS_KEY_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          MIAU_VIAGENS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.ANDROID_EXPECTED_CERT_SHA256 }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_B64 MIAU_VIAGENS_STORE_PASSWORD MIAU_VIAGENS_KEY_ALIAS MIAU_VIAGENS_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing signing configuration: $name (environment miau-viagens-release)"; exit 1; fi
+          done
+          if [[ "$EXPECTED_CERT" != "3548d0d19fa7e1061feb700281d8d96d8b2fc253d8fbfa65a84d2cdcf0c2834e" ]]; then
+            echo "::error::Missing or unexpected permanent signing certificate fingerprint"
+            exit 1
+          fi
+          export MIAU_VIAGENS_KEYSTORE="$RUNNER_TEMP/miau-viagens-permanent.p12"
+          trap 'rm -f "$MIAU_VIAGENS_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$MIAU_VIAGENS_KEYSTORE"
+          chmod 600 "$MIAU_VIAGENS_KEYSTORE"
+          unset KEYSTORE_B64
+          flutter build apk --release --no-pub --build-name "$VERSION" --build-number "$CODE"
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-release.apk out/miau-viagens.apk
+          python3 tool/release_manifest.py out/miau-viagens.apk "$VERSION" "$CODE" "$GITHUB_SHA" out/version.json
+          (cd out && sha256sum miau-viagens.apk > miau-viagens.apk.sha256)
+      - name: Publish and verify official release, then advance static feed
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          CODE: ${{ steps.plan.outputs.code }}
+          BUILD_NEW: ${{ steps.plan.outputs.build }}
+          EXPECTED_CERT: ${{ vars.ANDROID_EXPECTED_CERT_SHA256 }}
+        run: bash tool/publish_release.sh
