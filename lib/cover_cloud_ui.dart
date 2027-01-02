@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miau_sdk/miau_sdk.dart';
 
 import 'cover_cloud.dart';
 
@@ -14,6 +15,32 @@ class CoverCloudSettings extends StatefulWidget {
 class _CoverCloudSettingsState extends State<CoverCloudSettings>
     with WidgetsBindingObserver {
   final cloud = CoverCloud.instance;
+  String? _accountError;
+  Never _unsupported() => throw const MiauAccountFailure(MiauAccountError.actionUnavailable);
+  late final _account = MiauAccountController(MiauAccountHooks(
+    readSession: () async {
+      final id = cloud.owner;
+      return id == null ? null : MiauAccountIdentity(id: id, email: cloud.email);
+    },
+    signIn: (_, _) async => _unsupported(),
+    signUp: (_, _) async => _unsupported(),
+    confirmSignup: (_, _) async => _unsupported(),
+    resendSignup: (_) async => _unsupported(),
+    requestRecovery: (_) async => _unsupported(),
+    resetPassword: (_, _, _) async => _unsupported(),
+    signOut: cloud.signOut,
+    browser: MiauAccountBrowserHooks(begin: cloud.beginLogin, complete: cloud.completeLogin, cancel: cloud.cancelLogin),
+  ));
+  Future<void> _login() async {
+    final uri = await _account.beginBrowserSignIn();
+    await cloud.openLogin(uri);
+  }
+  Future<void> _logout() async {
+    await _account.signOut();
+  }
+  Future<void> _guest() async {
+    await _account.continueAsGuest();
+  }
   static const _channel = MethodChannel('br.com.miau.viagens/cover-account');
   @override
   void initState() {
@@ -47,36 +74,40 @@ class _CoverCloudSettingsState extends State<CoverCloudSettings>
       await action();
     } on CoverCloudFailure {
       /* controller exposes error */
+    } catch (_) {
+      if (mounted) setState(() => _accountError = 'Não foi possível concluir a operação de conta.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!CoverCloud.configured) return const SizedBox.shrink();
+    if (!CoverCloud.configured) return const Text('Conta Miau indisponível nesta versão. O modo visitante continua disponível.');
     return ListenableBuilder(
       listenable: cloud,
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Fotos na nuvem', style: Theme.of(context).textTheme.titleLarge),
+          Text('Conta Miau', style: Theme.of(context).textTheme.titleLarge),
           const Text(
-            'Guarde suas capas na Conta Miau. As fotos locais continuam disponíveis offline.',
+            'Conta opcional para colaboração e capas na nuvem. Entre pelo portal da Conta Miau (Google ou e-mail conforme as opções disponíveis). Viagens pessoais não são enviadas automaticamente.',
           ),
+          if (_accountError != null) Text(_accountError!),
           if (cloud.message != null)
             Semantics(liveRegion: true, child: Text(cloud.message!)),
-          if (cloud.collaborationOwner == null)
+          if (cloud.collaborationOwner == null) ...[
             FilledButton.tonal(
-              onPressed: cloud.busy ? null : () => _action(cloud.startLogin),
-              child: const Text('Conectar Conta Miau'),
-            )
-          else ...[
+              onPressed: cloud.busy ? null : () => _action(_login),
+              child: const Text('Continuar com Conta Miau'),
+            ),
+            TextButton(onPressed: cloud.busy ? null : () => _action(_guest), child: const Text('Continuar como visitante / cancelar acesso')),
+          ] else ...[
             Text(
               cloud.owner == null
                   ? 'Conta Miau neste aparelho, aguardando conexão.'
                   : cloud.email ?? 'Conta Miau conectada',
             ),
             OutlinedButton(
-              onPressed: cloud.busy ? null : () => _action(cloud.signOut),
+              onPressed: cloud.busy ? null : () => _action(_logout),
               child: const Text('Sair da Conta Miau'),
             ),
           ],

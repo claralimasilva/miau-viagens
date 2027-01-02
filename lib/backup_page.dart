@@ -59,7 +59,7 @@ class _BackupPageState extends State<BackupPage>{
     }on FormatException catch(e){
       if(mounted)setState(()=>_message=e.message);
     }catch(_){if(mounted)setState(()=>_message='Não foi possível exportar. Confira os limites e o destino. Os dados locais foram mantidos.');}
-    finally{plaintext?.fillRange(0,plaintext.length,0);if(mounted)setState(()=>_busy=false);}
+    finally{if (plaintext != null) { plaintext.fillRange(0,plaintext.length,0); }if(mounted)setState(()=>_busy=false);}
   }
 
   Future<void> _import()async{
@@ -77,7 +77,7 @@ class _BackupPageState extends State<BackupPage>{
       final preview=TravelBackup.decode(plaintext);
       if(mounted)setState(()=>_preview=preview);
     }catch(_){if(mounted)setState(()=>_message='Não foi possível abrir: senha incorreta, arquivo danificado ou formato incompatível. Nada foi restaurado.');}
-    finally{plaintext?.fillRange(0,plaintext.length,0);if(mounted)setState(()=>_busy=false);}
+    finally{if (plaintext != null) plaintext.fillRange(0,plaintext.length,0);if(mounted)setState(()=>_busy=false);}
   }
 
   Future<void> _restore()async{

@@ -219,8 +219,8 @@ class CoverCloud extends ChangeNotifier {
       .encode(List<int>.generate(32, (_) => Random.secure().nextInt(256)))
       .replaceAll('=', '');
 
-  Future<void> startLogin() => _run(() async {
-    if (collaborationOwner != null) return;
+  Future<Uri> _beginLogin() async {
+    if (collaborationOwner != null) throw const CoverCloudFailure('Saia da conta atual antes de entrar novamente.');
     final state = _random(), verifier = _random();
     final challenge = base64Url
         .encode(sha256.convert(ascii.encode(verifier)).bytes)
@@ -234,7 +234,7 @@ class CoverCloud extends ChangeNotifier {
         'client': _client,
       }),
     );
-    final uri = Uri.parse('$_origin/auth/v1/oauth/authorize').replace(
+    return Uri.parse('$_origin/auth/v1/oauth/authorize').replace(
       queryParameters: {
         'response_type': 'code',
         'client_id': _client,
@@ -245,6 +245,9 @@ class CoverCloud extends ChangeNotifier {
         'code_challenge_method': 'S256',
       },
     );
+  }
+
+  Future<void> _openLogin(Uri uri) async {
     try {
       await _channel.invokeMethod<void>('open', uri.toString());
       message = 'Conclua o acesso no navegador e retorne.';
@@ -252,6 +255,19 @@ class CoverCloud extends ChangeNotifier {
       await _storage.delete(key: '${_scope}_pending');
       rethrow;
     }
+  }
+
+  Future<Uri> beginLogin() => _run(_beginLogin);
+  Future<void> openLogin(Uri uri) => _run(() => _openLogin(uri));
+  Future<void> completeLogin(Uri uri) => _run(() => _callback(uri.toString()));
+  Future<void> cancelLogin() => _run(() async {
+    await _storage.delete(key: '${_scope}_pending');
+    message = 'Acesso cancelado. Os dados locais foram mantidos.';
+  });
+
+  Future<void> startLogin() => _run(() async {
+    if (collaborationOwner != null) return;
+    await _openLogin(await _beginLogin());
   });
 
   Future<void> _accept(

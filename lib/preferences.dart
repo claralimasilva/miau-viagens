@@ -57,7 +57,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v14 protects account-scoped collaboration drafts and verified cache.
+/// Schema v15 adds idempotent portable-backup restore receipts.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
