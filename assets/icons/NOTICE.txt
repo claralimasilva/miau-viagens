@@ -1,1 +1,1 @@
-Phosphor Icons regular SVGs, source https://github.com/phosphor-icons/core/tree/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets/regular. MIT license; reproduced without modification.
+Phosphor Icons regular and fill SVGs, source https://github.com/phosphor-icons/core/tree/2b75f3ad12b420c9504ef05df8d2564a28f8500e/assets. MIT license (see LICENSE.txt); reproduced without modification. Existing fill/outline selection states are preserved.
