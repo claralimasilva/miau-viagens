@@ -5,6 +5,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, GetBuc
 import { createHandler, MAX_BYTES, MIME, UUID } from "./contract.mjs";
 import { sealAndErase, versionOk } from "./seal.mjs";
 import { verifyLiveConsent } from "./oauth-proof.mjs";
+import { readExactS3Body } from "./read-body.mjs";
 const env = (key: string) => Deno.env.get(key) ?? "";
 const origin="https://gpdlrimrskohvgcanuod.supabase.co";
 const clientId=env("MIAU_VIAGENS_OAUTH_CLIENT_ID");
@@ -118,14 +119,7 @@ if (!configured) {
       if(!keyOk(key)||expected<49||expected>MAX_BYTES) throw Error("scope");
       const result=await s3.send(new GetObjectCommand({Bucket:bucket,Key:key}),{abortSignal:AbortSignal.timeout(20000)});
       if(result.ContentLength!==expected||result.ContentType!==MIME||!result.Body) throw Error("length");
-      const reader=result.Body.transformToWebStream().getReader();
-      const bytes=new Uint8Array(expected); let offset=0;
-      try { while(true) {const {value,done}=await reader.read();if(done)break;
-        if(!value||offset+value.length>expected)throw Error("length");
-        bytes.set(value,offset);offset+=value.length;
-      } } finally {await reader.cancel().catch(()=>{});}
-      if(offset!==expected)throw Error("length");
-      return bytes;
+      return readExactS3Body(result.Body,expected,MAX_BYTES);
     },
     async sealAndErase(key:string) {
       if(!keyOk(key))throw Error("scope");
