@@ -16,3 +16,5 @@ Este é o primeiro refinamento transversal, não redesenho integral de todos os 
 - Ajustes de notificações (Android e precisão real) e privacidade; mantém callback OAuth montado mesmo na gaveta recolhida. Textos legais não aprovados não recebem links/aceite fictícios.
 - Exportação e restauração separadas por seleção, sem perder dados de seleção e prévia; nuvem não ativada. Filtros de bagagem recolhíveis, detalhes financeiros sob demanda, título e espaçamento dos anexos, teclado/ação dos campos de viagem.
 - CI anterior: 154 testes passaram, um timeout de settle na rolagem do teste de lembrete; ajuste de alinhamento e espera limitada conserva verificação do cancelamento real. Formatação anterior recuperada do CI. Novo CI ainda obrigatório; QA físico, iconografia além do subset atual e revisão integral de formulários/contraste continuam pendentes.
+
+- Central e Ajustes passam a usar 15 SVGs Phosphor Regular oficiais, fixados no commit 2b75f3ad12b420c9504ef05df8d2564a28f8500e, licença MIT incluída. Tint do tema, sem depender de pacote/fontes adicionais. Ícones do footer preservados; conversão dos demais módulos ainda parcial.

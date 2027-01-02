@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'packing.dart';
+import 'miau_glyph.dart';
 import 'trips.dart';
 import 'cover_cloud_ui.dart';
 
@@ -132,7 +133,7 @@ class TripSummary extends StatelessWidget {
 class TripHubAction {
   const TripHubAction(this.label, this.icon, this.open);
   final String label;
-  final IconData icon;
+  final String icon;
   final Future<void> Function(Trip trip) open;
 }
 
@@ -198,7 +199,7 @@ class _TripHubPageState extends State<TripHubPage> {
             IconButton(
               tooltip: 'Editar viagem',
               onPressed: _opening ? null : () => _open(widget.edit),
-              icon: const Icon(Icons.edit_outlined),
+              icon: const MiauGlyph('pencil-simple'),
             ),
             if (share != null)
               PopupMenuButton<String>(
@@ -276,7 +277,7 @@ class _TripHubPageState extends State<TripHubPage> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(action.icon, size: 24),
+                                MiauGlyph(action.icon),
                                 const SizedBox(height: 8),
                                 Text(action.label, textAlign: TextAlign.center),
                               ],

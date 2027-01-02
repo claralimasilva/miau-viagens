@@ -30,12 +30,12 @@ void main() {
           latest: () => trip,
           edit: (_) async {},
           actions: [
-            TripHubAction('Roteiro', Icons.calendar_today_outlined, (_) async {
+            TripHubAction('Roteiro', 'calendar-blank', (_) async {
               calls++;
             }),
             TripHubAction(
               'Reservas',
-              Icons.confirmation_number_outlined,
+              'ticket',
               (_) async {},
             ),
           ],

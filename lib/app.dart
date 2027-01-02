@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
+import 'miau_glyph.dart';
 import 'backup.dart';
 import 'backup_page.dart';
 import 'calendar_sync.dart';
@@ -689,27 +690,27 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
               if (store is ItineraryStore)
                 TripHubAction(
                   'Roteiro',
-                  Icons.calendar_today_outlined,
+                  'calendar-blank',
                   _openItinerary,
                 ),
               if (store is FinanceStore)
                 TripHubAction(
                   'Orçamento',
-                  Icons.account_balance_wallet_outlined,
+                  'wallet',
                   _openFinance,
                 ),
               if (store is ReservationStore)
                 TripHubAction(
                   'Reservas',
-                  Icons.confirmation_number_outlined,
+                  'ticket',
                   _openReservations,
                 ),
               if (store is PackingStore)
-                TripHubAction('Bagagem', _icons[1], _openPacking),
+                TripHubAction('Bagagem', 'suitcase-rolling', _openPacking),
               if (store is PlaceStore)
-                TripHubAction('Lugares', _icons[2], _openPlaces),
+                TripHubAction('Lugares', 'map-pin', _openPlaces),
               if (store is DiaryStore)
-                TripHubAction('Memórias', _icons[3], _openDiary),
+                TripHubAction('Memórias', 'book-open', _openDiary),
             ],
             travel: store is TravelModeStore ? _openTravel : null,
             share: store is CollaborationStore ? _openCollaboration : null,
@@ -964,7 +965,7 @@ class _Settings extends StatelessWidget {
         const Text('Personalize o aplicativo e gerencie seus dados.'),
         ExpansionTile(
           key: const PageStorageKey('settings-appearance'),
-          leading: const Icon(Icons.palette_outlined),
+          leading: const MiauGlyph('palette'),
           title: const Text('Aparência'),
           subtitle: Text(palette.label),
           childrenPadding: const EdgeInsets.all(12),
@@ -1002,14 +1003,14 @@ class _Settings extends StatelessWidget {
         ExpansionTile(
           key: const PageStorageKey('settings-account'),
           maintainState: true,
-          leading: const Icon(Icons.person_outline),
+          leading: const MiauGlyph('user-circle'),
           title: const Text('Conta e dados na nuvem'),
           childrenPadding: const EdgeInsets.all(12),
           children: const [CoverCloudSettings()],
         ),
         ExpansionTile(
           key: const PageStorageKey('settings-notifications'),
-          leading: const Icon(Icons.notifications_outlined),
+          leading: const MiauGlyph('bell'),
           title: const Text('Notificações'),
           subtitle: const Text('Categorias e precisão'),
           childrenPadding: const EdgeInsets.all(12),
@@ -1032,7 +1033,7 @@ class _Settings extends StatelessWidget {
         ),
         const ExpansionTile(
           key: PageStorageKey('settings-privacy'),
-          leading: Icon(Icons.shield_outlined),
+          leading: MiauGlyph('shield-check'),
           title: Text('Privacidade e segurança'),
           subtitle: Text('Cofre, dados locais e compartilhamento'),
           childrenPadding: EdgeInsets.all(12),
@@ -1045,28 +1046,28 @@ class _Settings extends StatelessWidget {
         ),
         if (onBackup != null)
           ListTile(
-            leading: const Icon(Icons.storage_outlined),
+            leading: const MiauGlyph('database'),
             title: const Text('Backup e restauração'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onBackup,
           ),
         if (onIntegrations != null)
           ListTile(
-            leading: const Icon(Icons.extension_outlined),
+            leading: const MiauGlyph('plugs'),
             title: const Text('Integrações'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onIntegrations,
           ),
         ExpansionTile(
           key: const PageStorageKey('settings-updates'),
-          leading: const Icon(Icons.system_update_outlined),
+          leading: const MiauGlyph('download-simple'),
           title: const Text('Atualizações'),
           childrenPadding: const EdgeInsets.all(12),
           children: const [UpdateSettings()],
         ),
         const ExpansionTile(
           key: PageStorageKey('settings-about'),
-          leading: Icon(Icons.info_outline),
+          leading: MiauGlyph('info'),
           title: Text('Sobre'),
           childrenPadding: EdgeInsets.all(12),
           children: [
