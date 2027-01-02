@@ -167,6 +167,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   bool _loading = false;
   bool _editorOpen = false;
   bool _readingTravelTap = false;
+  Map<String, dynamic>? _pendingTravelTap;
   final _travelBridge = const TravelBridge();
   int _placesRevision = 0;
   int? _packingSummaryId;
@@ -413,8 +414,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         widget.trips is! TravelModeStore) return;
     _readingTravelTap = true;
     try {
-      final tap = await _travelBridge.takeTap();
+      final tap = _pendingTravelTap ?? await _travelBridge.takeTap();
       if (!mounted || tap == null) return;
+      if (_editorOpen) {
+        _pendingTravelTap = tap;
+        return;
+      }
+      _pendingTravelTap = null;
       final trip = _trips!.where((t) => t.id == tap['tripId']).firstOrNull;
       if (trip == null || trip.status == TripStatus.cancelled) return;
       final category = ReminderCategory.values.byName(tap['category'] as String);

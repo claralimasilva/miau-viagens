@@ -13,6 +13,7 @@ import 'reservations.dart';
 import 'reservations_page.dart';
 import 'travel_bridge.dart';
 import 'travel_mode.dart';
+import 'travel_reminder_page.dart';
 import 'trips.dart';
 
 class TravelPage extends StatefulWidget {
@@ -211,7 +212,7 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
         if(store is ItineraryStore)page=ItineraryPage(trip:widget.trip,store:store);
       case ReminderCategory.reservations:
       case ReminderCategory.documents:
-        if(store is ReservationStore)page=ReservationsPage(trip:widget.trip,store:store,travelDay:_day);
+        if(store is ReservationStore)page=ReservationsPage(trip:widget.trip,store:store,travelDay:_day,travelZone:_zone);
       case ReminderCategory.packing:
         if(store is PackingStore)page=PackingPage(trip:widget.trip,store:store);
       case ReminderCategory.general:
@@ -239,7 +240,7 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
     if(_routeOpen||_busy)return;
     _routeOpen=true;
     try{
-      final result=await Navigator.of(context).push<bool>(MaterialPageRoute(builder:(_)=>_ReminderEditor(
+      final result=await Navigator.of(context).push<bool>(MaterialPageRoute(builder:(_)=>TravelReminderEditor(
         tripId:_id,bridge:widget.bridge,defaultZone:_zone,
         activity:activity,
       )));
@@ -386,83 +387,6 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
       ])),
     );
   }
-}
-
-class _ReminderEditor extends StatefulWidget {
-  const _ReminderEditor({required this.tripId,required this.bridge,required this.defaultZone,this.activity});
-  final int tripId;
-  final TravelBridge bridge;
-  final String? defaultZone;
-  final ActivityMoment? activity;
-  @override
-  State<_ReminderEditor> createState()=>_ReminderEditorState();
-}
-
-class _ReminderEditorState extends State<_ReminderEditor>{
-  late ReminderCategory _category=widget.activity==null?ReminderCategory.general:ReminderCategory.itinerary;
-  late final _day=TextEditingController(text:widget.activity==null?'':formatDate(widget.activity!.activity.day));
-  late final _time=TextEditingController(text:widget.activity==null?'09:00':formatClock(widget.activity!.activity.minute));
-  late final _zone=TextEditingController(text:widget.activity?.activity.zone.trim().isNotEmpty==true?widget.activity!.activity.zone:widget.defaultZone??'');
-  int _lead=60;
-  bool _busy=false;
-  String? _error;
-  @override
-  void dispose(){_day.dispose();_time.dispose();_zone.dispose();super.dispose();}
-  Future<void> _save()async{
-    if(_busy)return;
-    final day=fromBrazilianDate(_day.text);
-    final minute=parseClock(_time.text);
-    if(day==null||minute==null||_zone.text.trim().isEmpty){
-      setState(()=>_error='Confira data, horário e fuso.');return;
-    }
-    setState((){_busy=true;_error=null;});
-    try{
-      final instant=await widget.bridge.resolve(day,minute,_zone.text.trim());
-      if(instant==null)throw StateError('Horário inválido');
-      final at=instant.subtract(Duration(minutes:_lead));
-      if(!at.isAfter(DateTime.now().toUtc()))throw StateError('Horário já passou');
-      if(!await widget.bridge.permission(request:true)){
-        if(mounted)setState(()=>_error='Permissão não concedida. Ative notificações nos Ajustes do Android para agendar.');
-        return;
-      }
-      if(!mounted)return;
-      await widget.bridge.schedule(TripReminder(manualReminderKey(widget.tripId,_category,at),widget.tripId,_category,at));
-      if(mounted)Navigator.of(context).pop(true);
-    }catch(_){
-      if(mounted)setState(()=>_error='Não foi possível agendar. Confira fuso, data futura e categoria habilitada.');
-    }finally{if(mounted)setState(()=>_busy=false);}
-  }
-  @override
-  Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('Agendar lembrete')),
-    body:SafeArea(child:ListView(padding:const EdgeInsets.all(20),children:[
-      const Text('O lembrete é uma cópia do horário escolhido. Se o roteiro ou a reserva mudar, cancele e agende novamente. Notificações não contêm nomes nem códigos.'),
-      DropdownButton<ReminderCategory>(isExpanded:true,itemHeight:null,value:_category,
-        items:[for(final c in ReminderCategory.values)DropdownMenuItem(value:c,child:Text(c.label))],
-        onChanged:_busy?null:(v){if(v!=null)setState(()=>_category=v);}),
-      TextField(controller:_day,enabled:!_busy,decoration:const InputDecoration(labelText:'Data do compromisso',hintText:'dd/mm/aaaa')),
-      const SizedBox(height:12),
-      TextField(controller:_time,enabled:!_busy,decoration:const InputDecoration(labelText:'Horário local',hintText:'hh:mm')),
-      const SizedBox(height:12),
-      TextField(controller:_zone,enabled:!_busy,decoration:const InputDecoration(labelText:'Fuso IANA ou UTC±hh:mm')),
-      TextButton(onPressed:_busy?null:()async{
-        try{final zone=await widget.bridge.deviceZone();if(mounted)_zone.text=zone;}catch(_){}
-      },child:const Text('Usar fuso do aparelho')),
-      const Text('Antecedência'),
-      DropdownButton<int>(isExpanded:true,value:_lead,items:const[
-        DropdownMenuItem(value:0,child:Text('No horário')),
-        DropdownMenuItem(value:30,child:Text('30 minutos antes')),
-        DropdownMenuItem(value:60,child:Text('1 hora antes')),
-        DropdownMenuItem(value:180,child:Text('3 horas antes')),
-        DropdownMenuItem(value:1440,child:Text('1 dia antes')),
-        DropdownMenuItem(value:10080,child:Text('7 dias antes')),
-        DropdownMenuItem(value:43200,child:Text('30 dias antes')),
-      ],onChanged:_busy?null:(v){if(v!=null)setState(()=>_lead=v);}),
-      if(_error!=null)Text(_error!),
-      if(_busy)const LinearProgressIndicator(),
-      FilledButton(onPressed:_busy?null:_save,child:const Text('Agendar e permitir notificações')),
-    ])),
-  );
 }
 
 class _WeatherPlacePage extends StatefulWidget{

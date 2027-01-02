@@ -176,6 +176,7 @@ for test_name in ("VaultUrlImportTest.java", "VaultQrTest.java"):
     shutil.copy2(root / "android-overlay/vault-tests" / test_name, test_dir / test_name)
 for test_name in ("OfflineMapBudgetTest.java", "PlacesRouteDataTest.java"):
     shutil.copy2(root / "android-overlay/places-tests" / test_name, test_dir / test_name)
+shutil.copy2(root / "android-overlay/travel-tests/TravelBridgeTest.java", test_dir / "TravelBridgeTest.java")
 xml_dir = main / "res/xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_paths.xml")

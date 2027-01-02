@@ -8,6 +8,9 @@ import 'package:flutter/services.dart' show PlatformException;
 
 import 'reservations.dart';
 import 'trips.dart';
+import 'travel_bridge.dart';
+import 'travel_mode.dart';
+import 'travel_reminder_page.dart';
 import 'vault_bridge.dart';
 
 class ReservationsPage extends StatefulWidget {
@@ -17,12 +20,14 @@ class ReservationsPage extends StatefulWidget {
     required this.store,
     this.bridge = const AndroidVaultBridge(),
     this.travelDay,
+    this.travelZone,
   });
 
   final Trip trip;
   final ReservationStore store;
   final VaultBridge bridge;
   final String? travelDay;
+  final String? travelZone;
 
   @override
   State<ReservationsPage> createState() => _ReservationsPageState();
@@ -784,6 +789,20 @@ class _ReservationsPageState extends State<ReservationsPage>
     );
   }
 
+  Future<void> _scheduleProtectedReminder(String date, ReminderCategory category) async {
+    if (_busy || !_unlocked) return;
+    // Do not keep decrypted records visible behind the reminder form.
+    await _lock();
+    if (!mounted) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => TravelReminderEditor(
+        tripId: _tripId, bridge: const TravelBridge(), defaultZone: widget.travelZone,
+        presetDay: date, presetCategory: category,
+        defaultLead: category == ReminderCategory.documents ? 43200 : 1440,
+      )),
+    );
+  }
+
   Widget _detail(Reservation record) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -798,6 +817,16 @@ class _ReservationsPageState extends State<ReservationsPage>
         Text(
           notice,
           style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      if (record.start != null && record.status != ReservationStatus.cancelled)
+        OutlinedButton(
+          onPressed: _busy ? null : () => _scheduleProtectedReminder(record.start!, ReminderCategory.reservations),
+          child: const Text('Lembrar da reserva'),
+        ),
+      if (record.expiry != null)
+        OutlinedButton(
+          onPressed: _busy ? null : () => _scheduleProtectedReminder(record.expiry!, ReminderCategory.documents),
+          child: const Text('Lembrar do vencimento'),
         ),
       if (record.contact.isNotEmpty) Text('Contato: ${record.contact}'),
       if (record.notes.isNotEmpty) Text(record.notes),

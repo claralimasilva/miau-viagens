@@ -141,7 +141,7 @@ public final class TravelReminder extends BroadcastReceiver {
                 launch.putExtra("tripId",trip);launch.putExtra("category",cat);
                 PendingIntent tap=PendingIntent.getActivity(context,0,launch,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                 Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(context,"travel_"+cat):new Notification.Builder(context);
-                b.setSmallIcon(android.R.drawable.ic_dialog_info)
+                b.setSmallIcon(R.drawable.ic_travel_notification)
                     .setContentTitle("Miau Viagens")
                     .setContentText("Você tem um lembrete de viagem. Abra o aplicativo para conferir.")
                     .setVisibility(Notification.VISIBILITY_PRIVATE)
