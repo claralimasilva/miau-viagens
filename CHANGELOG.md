@@ -1,4 +1,8 @@
 # Histórico
+## 0.12.0 — Batch 12 (proposto)
+- Passaporte com carimbos de visitas explicitamente confirmadas, conquistas, mapa de cidades e retrospectiva por ano.
+- Widget Android opcional com total de carimbos e acesso ao passaporte.
+
 ## 0.11.0 — Batch 11 (proposto)
 - Conta Miau opcional por adaptador SDK e retorno OAuth existente; cancelamento explícito e visitante.
 - Backup portátil seletivo cifrado por senha, restauração transacional como cópias e deduplicação de conteúdo.

@@ -230,6 +230,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       unawaited(_retainTravelReminders());
       unawaited(_consumeTravelTap());
       unawaited(_syncCalendar());
+      unawaited(_refreshPassportWidget());
     } else {
       _clock?.cancel();
     }

@@ -142,7 +142,7 @@ class _PassportPageState extends State<PassportPage> {
         if(visits!=null)...[
           const SizedBox(height:12),
           Text('Retrospectiva',style:Theme.of(context).textTheme.titleLarge),
-          DropdownButton<int?>(isExpanded:true,itemHeight:null,value:_year,
+          DropdownButton<int?>(isExpanded:true,itemHeight:null,value:_year,hint:const Text('Todos os anos'),
             items:[const DropdownMenuItem<int?>(value:null,child:Text('Todos os anos')),
               for(final year in sortedYears)DropdownMenuItem<int?>(value:year,child:Text('$year'))],
             onChanged:_busy?null:(year)=>setState((){_year=year;_limit=30;})),
@@ -271,8 +271,9 @@ class _VisitEditorState extends State<_VisitEditor>{
         DropdownButton<int>(isExpanded:true,itemHeight:null,value:_tripId,hint:const Text('Escolha uma viagem'),
           items:[for(final t in widget.trips.where((t)=>t.id!=null))DropdownMenuItem(value:t.id,child:Text(t.title))],
           onChanged:_busy?null:(value)=>setState((){_tripId=value;_dirty=true;
+            if(value==null)return;
             final trip=widget.trips.firstWhere((t)=>t.id==value);
-            if(_country.text.isEmpty)_country.text=trip.country;
+            if(value!=null&&_country.text.isEmpty)_country.text=trip.country;
           })),
         const SizedBox(height:12),
         _field(_country,'País visitado',max:100),

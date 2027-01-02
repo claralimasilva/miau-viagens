@@ -3071,7 +3071,7 @@ class LocalDatabase extends GeneratedDatabase
   }
 
   Future<void> _createPassport() => customStatement('''
-    CREATE TABLE passport_visits (
+    CREATE TABLE IF NOT EXISTS passport_visits (
       id TEXT PRIMARY KEY,
       trip_id INTEGER NOT NULL,
       day TEXT NOT NULL,
