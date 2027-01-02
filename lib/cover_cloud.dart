@@ -80,6 +80,7 @@ class CoverCloud extends ChangeNotifier {
     Map<String, String>? query,
     Map<String, String>? form,
     Uint8List? body,
+    bool jsonBody = false,
     String? token,
     int max = 1024 * 1024,
   }) async {
@@ -98,7 +99,7 @@ class CoverCloud extends ChangeNotifier {
           req.write(Uri(queryParameters: form).query);
         }
         if (body != null) {
-          req.headers.contentType = ContentType('image', 'jpeg');
+          req.headers.contentType = jsonBody ? ContentType.json : ContentType('image', 'jpeg');
           req.contentLength = body.length;
           req.add(body);
         }
@@ -359,6 +360,23 @@ class CoverCloud extends ChangeNotifier {
     }
     return _token!;
   }
+
+  Future<Map<String, dynamic>> collaboration(
+    String expectedOwner, String action, Map<String, Object?> args,
+  ) => _run(() async {
+    final token = await _access();
+    if (owner != expectedOwner) {
+      throw const CoverCloudFailure('A conta mudou. Abra a colaboração novamente.');
+    }
+    final raw = await _request(
+      'POST', '/rest/v1/rpc/viagens_collaboration_v1',
+      token: token, jsonBody: true,
+      body: Uint8List.fromList(utf8.encode(jsonEncode({'action': action, 'args': args}))),
+      max: 512 * 1024,
+    );
+    if (owner != expectedOwner) throw const CoverCloudFailure('A conta mudou.');
+    return Map<String, dynamic>.from(jsonDecode(utf8.decode(raw)) as Map);
+  });
 
   Future<void> saveCover(Uint8List bytes) => _run(() async {
     if (bytes.isEmpty || bytes.length > 1024 * 1024) {
