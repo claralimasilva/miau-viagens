@@ -453,7 +453,13 @@ class _FinancePageState extends State<FinancePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(entry.title, style: Theme.of(context).textTheme.titleMedium),
-            for (final detail in details) Text(detail),
+            for (final detail in details.take(3)) Text(detail),
+            if (details.length > 3)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Detalhes do registro'),
+                children: [for (final detail in details.skip(3)) ListTile(contentPadding: EdgeInsets.zero, title: Text(detail))],
+              ),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: _loading ? null : () => _edit(entry.kind, entry),

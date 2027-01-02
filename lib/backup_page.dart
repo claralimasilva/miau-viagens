@@ -30,6 +30,7 @@ class _BackupPageState extends State<BackupPage> {
       _busy = false,
       _changed = false;
   String? _message;
+  bool _restoreView = false;
   TravelBackup? _preview;
   BackupCloud? _previewCloud;
   List<BackupCloudRecord>? _cloudRows;
@@ -378,12 +379,16 @@ class _BackupPageState extends State<BackupPage> {
             if (_message != null)
               Semantics(liveRegion: true, child: Text(_message!)),
             const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _import(),
-              child: const Text('Restaurar arquivo existente'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(label: const Text('Exportar'), selected: !_restoreView, onSelected: _busy ? null : (_) => setState(() => _restoreView = false)),
+                ChoiceChip(label: const Text('Restaurar'), selected: _restoreView, onSelected: _busy ? null : (_) => setState(() => _restoreView = true)),
+              ],
             ),
             const SizedBox(height: 12),
-            Text('Exportar', style: Theme.of(context).textTheme.titleLarge),
+            if (!_restoreView) ...[
             Text('${_selected.length} viagem(ns) selecionada(s)'),
             if (widget.trips.isEmpty) const Text('Nenhuma viagem cadastrada.'),
             for (final trip in widget.trips.where((t) => t.id != null))
@@ -459,6 +464,11 @@ class _BackupPageState extends State<BackupPage> {
                 ),
               if (CoverCloud.instance.collaborationOwner == null)
                 const Text('Entre na Conta Miau em Ajustes para usar a nuvem.'),
+            ],
+            ] else ...[
+            if (BackupCloud.configured) ...[
+              if (CoverCloud.instance.collaborationOwner == null)
+                const Text('Entre na Conta Miau em Ajustes para usar a nuvem.'),
               OutlinedButton(
                 onPressed:
                     _busy || CoverCloud.instance.collaborationOwner == null
@@ -501,8 +511,6 @@ class _BackupPageState extends State<BackupPage> {
                   ),
                 ),
             ],
-            const Divider(),
-            Text('Restaurar', style: Theme.of(context).textTheme.titleLarge),
             const Text(
               'As viagens serão importadas como novas cópias. O arquivo precisa da senha original.',
             ),
@@ -537,6 +545,7 @@ class _BackupPageState extends State<BackupPage> {
                       }),
                 child: const Text('Descartar prévia'),
               ),
+            ],
             ],
           ],
         ),

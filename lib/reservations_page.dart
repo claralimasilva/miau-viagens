@@ -950,6 +950,7 @@ class _ReservationsPageState extends State<ReservationsPage>
         onPressed: _busy ? null : () => _pickAttachment(record),
         child: const Text('Adicionar PDF ou imagem'),
       ),
+      const SizedBox(height: 8),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -1003,6 +1004,8 @@ class _ReservationsPageState extends State<ReservationsPage>
           }),
         ),
       if (_passwordId != null) _passwordInput(record),
+      const SizedBox(height: 12),
+      Text('Anexos protegidos', style: Theme.of(context).textTheme.titleMedium),
       Text(
         'Até 8 MiB por arquivo e 24 MiB por viagem. Usado: ${_mib(_usage)} MiB.',
       ),
@@ -1018,6 +1021,7 @@ class _ReservationsPageState extends State<ReservationsPage>
                 Text('Anexo ${i + 1} · ${_mib(_attachments[i].size)} MiB'),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     TextButton(
                       onPressed: _busy

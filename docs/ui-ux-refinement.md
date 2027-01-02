@@ -11,3 +11,8 @@ Base main 1777cd0dab68e089a9458f86d0603e748e280ecb, Batch 13 mesclado. Skills UX
 
 ## Limites e aceite
 Este é o primeiro refinamento transversal, não redesenho integral de todos os formulários. Ainda revisar a compactação dos checklists extensos, edição somente sob demanda nos demais módulos, central de notificações e privacidade, fluxo dedicado de exportação/restauração, ações contextuais de reservas e finanças, ícones Phosphor internos adicionais (subset atual), contraste e medidas de performance. Não ampliar glyphs sem fonte oficial. Testes de navegação/tema, 320dp/2x e central escritos; executar CI original e teste físico Moto G86/A54 claro/escuro, teclado, gesto voltar, deep link frio/quente, edição e exclusão, filtros/scroll, cofre, galeria e backup. Não declarar QA visual ou medição de performance sem executar. Diagnóstico temporário de formatação somente PR, retirar antes de mesclar. Sem merge/publicação sem Clara.
+
+## Complemento
+- Ajustes de notificações (Android e precisão real) e privacidade; mantém callback OAuth montado mesmo na gaveta recolhida. Textos legais não aprovados não recebem links/aceite fictícios.
+- Exportação e restauração separadas por seleção, sem perder dados de seleção e prévia; nuvem não ativada. Filtros de bagagem recolhíveis, detalhes financeiros sob demanda, título e espaçamento dos anexos, teclado/ação dos campos de viagem.
+- CI anterior: 154 testes passaram, um timeout de settle na rolagem do teste de lembrete; ajuste de alinhamento e espera limitada conserva verificação do cancelamento real. Formatação anterior recuperada do CI. Novo CI ainda obrigatório; QA físico, iconografia além do subset atual e revisão integral de formulários/contraste continuam pendentes.

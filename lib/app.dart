@@ -1001,10 +1001,47 @@ class _Settings extends StatelessWidget {
         ),
         ExpansionTile(
           key: const PageStorageKey('settings-account'),
+          maintainState: true,
           leading: const Icon(Icons.person_outline),
           title: const Text('Conta e dados na nuvem'),
           childrenPadding: const EdgeInsets.all(12),
           children: const [CoverCloudSettings()],
+        ),
+        ExpansionTile(
+          key: const PageStorageKey('settings-notifications'),
+          leading: const Icon(Icons.notifications_outlined),
+          title: const Text('Notificações'),
+          subtitle: const Text('Categorias e precisão'),
+          childrenPadding: const EdgeInsets.all(12),
+          children: [
+            const Text('Os lembretes são definidos em cada viagem. Escolha as categorias permitidas no Android.'),
+            OutlinedButton(
+              onPressed: () async {
+                try {
+                  await const TravelBridge().settings();
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ajustes do Android indisponíveis.')));
+                  }
+                }
+              },
+              child: const Text('Ajustes de notificações do Android'),
+            ),
+            const TravelPrecisionCard(),
+          ],
+        ),
+        const ExpansionTile(
+          key: PageStorageKey('settings-privacy'),
+          leading: Icon(Icons.shield_outlined),
+          title: Text('Privacidade e segurança'),
+          subtitle: Text('Cofre, dados locais e compartilhamento'),
+          childrenPadding: EdgeInsets.all(12),
+          children: [
+            ListTile(title: Text('Cofre protegido'), subtitle: Text('Abra Reservas dentro da viagem para autenticar e consultar documentos.')),
+            ListTile(title: Text('Dados pessoais'), subtitle: Text('As viagens pessoais ficam no aparelho. A conta e o compartilhamento são opcionais.')),
+            ListTile(title: Text('Backup cifrado'), subtitle: Text('O arquivo portátil exige senha própria e não inclui cofre nem diário.')),
+            ListTile(title: Text('Termos e aviso de privacidade'), subtitle: Text('Documentos oficiais ainda não publicados nesta versão.')),
+          ],
         ),
         if (onBackup != null)
           ListTile(

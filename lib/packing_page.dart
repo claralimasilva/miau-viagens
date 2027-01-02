@@ -415,6 +415,11 @@ class _PackingPageState extends State<PackingPage> {
               if (progress.fraction != null)
                 LinearProgressIndicator(value: progress.fraction),
               const SizedBox(height: 12),
+              ExpansionTile(
+                key: const PageStorageKey('packing-filters'),
+                title: const Text('Filtros da bagagem'),
+                subtitle: Text('${visible.length} item(ns) · ${_pendingOnly ? 'Pendentes' : 'Todos'}'),
+                children: [
               _packingSelect<String>(
                 'Viajante',
                 _traveler ?? '',
@@ -454,6 +459,8 @@ class _PackingPageState extends State<PackingPage> {
                 title: const Text('Só itens pendentes'),
                 value: _pendingOnly,
                 onChanged: (value) => setState(() => _pendingOnly = value),
+              ),
+                ],
               ),
               if (visible.isEmpty) const Text('Nenhum item neste filtro.'),
               for (final category in PackingCategory.values)

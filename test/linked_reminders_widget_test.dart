@@ -166,7 +166,9 @@ void main() {
         100,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(cancel), alignment: .5);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(cancel.hitTestable(), findsOneWidget);
       await tester.tap(cancel.hitTestable());
       await tester.pumpAndSettle();
       expect(store.links, isEmpty);
