@@ -692,7 +692,70 @@ class CoverCloud extends ChangeNotifier {
     if (owner != expectedOwner || collaborationSessionKey != expectedKey) {
       throw const CoverCloudFailure('A conta mudou.', denied: true);
     }
-    return Map<String, dynamic>.from(jsonDecode(utf8.decode(raw)) as Map);
+    final decoded = Map<String, dynamic>.from(
+      jsonDecode(utf8.decode(raw)) as Map,
+    );
+    // A confirmed shared write remains successful even if delivery of the
+    // wake hint fails. The Edge endpoint revalidates the accepted revision.
+    if (action == 'push' &&
+        decoded['accepted'] == true &&
+        args['group'] is String &&
+        args['operation'] is String) {
+      unawaited(
+        _sendCollaborationWake(
+          token,
+          args['group'] as String,
+          args['operation'] as String,
+        ),
+      );
+    }
+    return decoded;
+  });
+
+  Future<void> _sendCollaborationWake(
+    String token,
+    String group,
+    String operation,
+  ) async {
+    try {
+      await _request(
+        'POST',
+        '/functions/v1/viagens-push-notify',
+        token: token,
+        jsonBody: true,
+        max: 4096,
+        body: Uint8List.fromList(
+          utf8.encode(jsonEncode({'group': group, 'operation': operation})),
+        ),
+      );
+    } catch (_) {
+      // A push is best-effort; the periodic authorized pull is the fallback.
+    }
+  }
+
+  Future<bool> bindCollaborationPush(
+    String account,
+    String session,
+    String? deviceToken,
+  ) => _run(() async {
+    if (owner != account || collaborationSessionKey != session) return false;
+    final token = await _access();
+    if (owner != account || collaborationSessionKey != session) return false;
+    final raw = await _request(
+      'POST',
+      '/rest/v1/rpc/viagens_push_bind_v1',
+      token: token,
+      jsonBody: true,
+      max: 4096,
+      body: Uint8List.fromList(
+        utf8.encode(
+          jsonEncode({'token': deviceToken, 'enabled': deviceToken != null}),
+        ),
+      ),
+    );
+    return owner == account &&
+        collaborationSessionKey == session &&
+        jsonDecode(utf8.decode(raw)) == true;
   });
 
   Future<void> saveCover(Uint8List bytes) => _run(() async {

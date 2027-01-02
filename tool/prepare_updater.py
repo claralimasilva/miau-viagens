@@ -34,6 +34,14 @@ text = text.replace("<application", permissions + "    <application", 1)
 provider = """
         <service android:name=".CollaborationBackgroundJob"
             android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" />
+        <service android:name=".CollaborationPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <receiver android:name=".TravelReminder" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -202,7 +210,7 @@ for name in ("TravelBridge.java", "TravelReminder.java"):
     shutil.copy2(root / "android-overlay/travel" / name, java_dir / name)
 for name in ("DiaryShare.java", "DiaryEnvelope.java", "DiaryCipherBridge.java", "DiaryPhotoPicker.java", "DiaryPhotoPolicy.java", "DiaryPdf.java"):
     shutil.copy2(root / "android-overlay/diary" / name, java_dir / name)
-for name in ("CollaborationBackgroundBridge.java", "CollaborationBackgroundJob.java", "CollaborationCipherBridge.java", "CollaborationEnvelope.java"):
+for name in ("CollaborationBackgroundBridge.java", "CollaborationBackgroundJob.java", "CollaborationCipherBridge.java", "CollaborationEnvelope.java", "CollaborationPushService.java"):
     shutil.copy2(root / "android-overlay/collaboration" / name, java_dir / name)
 drawable_dir = main / "res/drawable"
 drawable_dir.mkdir(parents=True, exist_ok=True)
@@ -224,7 +232,7 @@ shutil.copy2(root / "android-overlay/vault/viagens_data_extraction.xml", xml_dir
 
 gradle = app / "build.gradle.kts"
 gradle_text = gradle.read_text()
-dependency = 'implementation("androidx.core:core:1.15.0")\n    implementation("androidx.exifinterface:exifinterface:1.4.2")\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    implementation("org.maplibre.gl:android-sdk:11.8.0")\n    testImplementation("junit:junit:4.13.2")\n    testImplementation("org.json:json:20240303")'
+dependency = 'implementation("androidx.core:core:1.15.0")\n    implementation("com.google.firebase:firebase-messaging:24.1.0")\n    implementation("androidx.exifinterface:exifinterface:1.4.2")\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    implementation("org.maplibre.gl:android-sdk:11.8.0")\n    testImplementation("junit:junit:4.13.2")\n    testImplementation("org.json:json:20240303")'
 assert dependency not in gradle_text
 if re.search(r"(?m)^dependencies\s*\{", gradle_text):
     gradle_text = re.sub(

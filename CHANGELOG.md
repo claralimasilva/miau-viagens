@@ -1,4 +1,8 @@
 # Histórico
+## 0.10.x — Push de colaboração
+- FCM para avisos genéricos de alterações compartilhadas, com autorização por sessão, registro opcional de dispositivo e sincronização periódica como reserva.
+- Correção da rota autorizada de colaboração da Conta Miau no gateway.
+
 ## 0.10.0 — Batch 10 (proposto)
 - Espaços compartilhados opcionais, convites com expiração, papéis, fila local e conflitos por item.
 - Vínculos explícitos e atualização bidirecional de roteiro, orçamento e bagagem; protege campos pessoais e conflitos.
