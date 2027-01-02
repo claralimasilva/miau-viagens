@@ -171,7 +171,10 @@ class TripSummary extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             if (onShareTrip != null) ...[
-              OutlinedButton(onPressed: onShareTrip, child: const Text('Compartilhar viagem')),
+              OutlinedButton(
+                onPressed: onShareTrip,
+                child: const Text('Compartilhar viagem'),
+              ),
               const SizedBox(height: 8),
             ],
             if (onDiary != null) ...[
@@ -276,7 +279,10 @@ class _TripsPageState extends State<TripsPage> {
           child: const Text('Nova viagem'),
         ),
         if (widget.onCollaboration != null)
-          OutlinedButton(onPressed: widget.onCollaboration, child: const Text('Viagens compartilhadas')),
+          OutlinedButton(
+            onPressed: widget.onCollaboration,
+            child: const Text('Viagens compartilhadas'),
+          ),
         const SizedBox(height: 12),
         if (widget.trips.isEmpty)
           const Text(
@@ -336,7 +342,9 @@ class _TripsPageState extends State<TripsPage> {
               onDiary: widget.onDiary == null
                   ? null
                   : () => widget.onDiary!(trip),
-              onShareTrip: widget.onShareTrip == null ? null : () => widget.onShareTrip!(trip),
+              onShareTrip: widget.onShareTrip == null
+                  ? null
+                  : () => widget.onShareTrip!(trip),
             ),
             const SizedBox(height: 12),
           ],

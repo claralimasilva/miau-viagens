@@ -9,6 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'collaboration_cache.dart';
+import 'collaboration_background.dart';
+
 const _origin = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const _publishable = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const _redirect = 'https://miau-conta.vercel.app/callback/miau-viagens';
@@ -28,8 +31,18 @@ class CloudCoverRecord {
 }
 
 class CoverCloudFailure implements Exception {
-  const CoverCloudFailure(this.message);
+  const CoverCloudFailure(
+    this.message, {
+    this.transient = false,
+    this.denied = false,
+    this.busy = false,
+    this.statusCode,
+  });
   final String message;
+  final bool transient;
+  final bool denied;
+  final bool busy;
+  final int? statusCode;
 }
 
 /// Optional, dedicated Conta Miau OAuth session. Never use another app's
@@ -40,6 +53,22 @@ class CoverCloud extends ChangeNotifier {
   static const _channel = MethodChannel('br.com.miau.viagens/cover-account');
   final _storage = const FlutterSecureStorage();
   Map<String, dynamic>? _session;
+  String? _offlineOwner;
+  String? _offlineSessionKey;
+  int _collaborationRevision = 0;
+  Future<void>? _proofInvalidation;
+
+  /// The cloud owner remains available ONLY after online validation.
+  /// The offline identity permits a bounded local replica read, never RPCs.
+  String? get collaborationOwner => owner ?? _offlineOwner;
+  String? get collaborationSessionKey =>
+      _session?['collaboration_session'] as String? ?? _offlineSessionKey;
+  int get collaborationRevision => _collaborationRevision;
+  bool get collaborationConfigured => configured;
+
+  /// Wired by the app to clear cached workspaces when authentication ends.
+  Future<void> Function(String account)? purgeCollaborationCache;
+
   bool busy = false;
   bool _initialized = false;
   bool _resumeQueued = false;
@@ -52,7 +81,12 @@ class CoverCloud extends ChangeNotifier {
     if (!configured) {
       throw const CoverCloudFailure('Nuvem ainda não habilitada.');
     }
-    if (busy) throw const CoverCloudFailure('Aguarde a operação em andamento.');
+    if (busy || _proofInvalidation != null) {
+      throw const CoverCloudFailure(
+        'Aguarde a operação em andamento.',
+        busy: true,
+      );
+    }
     busy = true;
     message = null;
     notifyListeners();
@@ -99,7 +133,9 @@ class CoverCloud extends ChangeNotifier {
           req.write(Uri(queryParameters: form).query);
         }
         if (body != null) {
-          req.headers.contentType = jsonBody ? ContentType.json : ContentType('image', 'jpeg');
+          req.headers.contentType = jsonBody
+              ? ContentType.json
+              : ContentType('image', 'jpeg');
           req.contentLength = body.length;
           req.add(body);
         }
@@ -112,16 +148,50 @@ class CoverCloud extends ChangeNotifier {
           result.add(chunk);
         }
         if (res.statusCode < 200 || res.statusCode >= 300) {
-          throw CoverCloudFailure(switch (res.statusCode) {
-            401 || 403 => 'Acesso expirado. Entre novamente na Conta Miau.',
-            409 => 'Limite ou conflito na nuvem. A capa local foi mantida.',
-            429 => 'Limite temporário. Tente novamente mais tarde.',
-            503 => 'Nuvem temporariamente indisponível.',
-            _ => 'Não foi possível concluir. A capa local foi mantida.',
-          });
+          final status = res.statusCode;
+          var rejectedRefresh = false;
+          // OAuth refresh-token denial can arrive as 400 invalid_grant.
+          // Do not treat that (or a membership 401/403) as offline access.
+          if (status == 400 &&
+              path == '/auth/v1/oauth/token' &&
+              form?['grant_type'] == 'refresh_token') {
+            try {
+              final error = jsonDecode(utf8.decode(result.toBytes()));
+              rejectedRefresh =
+                  error is Map &&
+                  (error['error'] == 'invalid_grant' ||
+                      error['error_code'] == 'refresh_token_not_found' ||
+                      error['error_code'] == 'refresh_token_already_used');
+            } catch (_) {
+              // Malformed response is a hard failure, not offline proof.
+            }
+          }
+          throw CoverCloudFailure(
+            switch (status) {
+              401 || 403 =>
+                'Acesso não autorizado. Verifique sua conta ou participação.',
+              409 => 'Limite ou conflito na nuvem. A capa local foi mantida.',
+              429 => 'Limite temporário. Tente novamente mais tarde.',
+              503 => 'Nuvem temporariamente indisponível.',
+              _ => 'Não foi possível concluir. A cópia local foi mantida.',
+            },
+            statusCode: status,
+            denied: status == 401 || status == 403 || rejectedRefresh,
+            transient: status == 408 || status == 429 || status >= 500,
+          );
         }
         return result.takeBytes();
       })().timeout(const Duration(seconds: 45));
+    } on SocketException {
+      throw const CoverCloudFailure(
+        'Sem conexão. Tente novamente quando estiver online.',
+        transient: true,
+      );
+    } on TimeoutException {
+      throw const CoverCloudFailure(
+        'A conexão demorou demais.',
+        transient: true,
+      );
     } finally {
       http.close(force: true);
     }
@@ -150,7 +220,7 @@ class CoverCloud extends ChangeNotifier {
       .replaceAll('=', '');
 
   Future<void> startLogin() => _run(() async {
-    if (owner != null) return;
+    if (collaborationOwner != null) return;
     final state = _random(), verifier = _random();
     final challenge = base64Url
         .encode(sha256.convert(ascii.encode(verifier)).bytes)
@@ -188,6 +258,7 @@ class CoverCloud extends ChangeNotifier {
     Map<String, dynamic> tokens, {
     String? expected,
     String? refresh,
+    String? sessionKey,
   }) async {
     final access = tokens['access_token'];
     final renewed = tokens['refresh_token'] ?? refresh;
@@ -207,7 +278,7 @@ class CoverCloud extends ChangeNotifier {
         !_uuid.hasMatch(subject) ||
         identity['email_verified'] != true ||
         (expected != null && subject != expected)) {
-      throw StateError('Invalid identity');
+      throw const CoverCloudFailure('Identidade não autorizada.', denied: true);
     }
     final seconds = tokens['expires_in'];
     if (seconds is! num || seconds < 1 || seconds > 86400) {
@@ -220,9 +291,13 @@ class CoverCloud extends ChangeNotifier {
       'refresh_token': renewed,
       'expiry': DateTime.now().millisecondsSinceEpoch + seconds.toInt() * 1000,
       'client': _client,
+      'collaboration_session':
+          sessionKey != null && validCollaborationSessionKey(sessionKey)
+          ? sessionKey
+          : _random(),
     };
     await _storage.write(key: '${_scope}_session', value: jsonEncode(session));
-    _session = session;
+    _setSession(session);
   }
 
   Future<void> _callback(String raw) async {
@@ -242,7 +317,7 @@ class CoverCloud extends ChangeNotifier {
         pending['client'] != _client ||
         q['state']?.length != 1 ||
         q['state']!.single != pending['state'] ||
-        owner != null) {
+        collaborationOwner != null) {
       throw StateError('Invalid callback');
     }
     await _storage.delete(key: '${_scope}_pending');
@@ -267,17 +342,174 @@ class CoverCloud extends ChangeNotifier {
     message = 'Conta Miau conectada.';
   }
 
+  void _setSession(
+    Map<String, dynamic>? session, {
+    String? offlineOwner,
+    String? offlineKey,
+  }) {
+    final beforeOwner = collaborationOwner;
+    final beforeKey = collaborationSessionKey;
+    _session = session;
+    _offlineOwner = offlineOwner;
+    _offlineSessionKey = offlineKey;
+    if (beforeOwner != collaborationOwner ||
+        beforeKey != collaborationSessionKey) {
+      _collaborationRevision++;
+    }
+  }
+
+  bool _validPersistedSession(Map<String, dynamic> session) =>
+      session['client'] == _client &&
+      session['owner'] is String &&
+      _uuid.hasMatch(session['owner'] as String) &&
+      session['refresh_token'] is String &&
+      (session['refresh_token'] as String).isNotEmpty &&
+      session['access_token'] is String &&
+      (session['access_token'] as String).isNotEmpty &&
+      session['expiry'] is int;
+
+  Future<void> _endLocalSession(String? account, String? sessionKey) async {
+    // Hide immediately, even if a subsequent storage operation fails.
+    _setSession(null);
+    _initialized = true;
+    notifyListeners();
+    Object? failure;
+    Future<void> attempt(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+
+    if (sessionKey != null && validCollaborationSessionKey(sessionKey)) {
+      // If deleting persisted session is interrupted, cold restore cannot
+      // treat that local identity as a still-valid offline grant.
+      await attempt(
+        () => _storage.write(key: '${_scope}_ended', value: sessionKey),
+      );
+    }
+    // A failed tombstone must never suppress the independent deletion.
+    await attempt(() => _storage.delete(key: '${_scope}_pending'));
+    await attempt(() => _storage.delete(key: '${_scope}_session'));
+    if (account != null) {
+      await attempt(() async {
+        await purgeCollaborationCache?.call(account);
+      });
+    }
+    await attempt(CollaborationBackground.signedOut);
+    if (failure != null) {
+      throw const CoverCloudFailure(
+        'A sessão foi bloqueada neste aparelho, mas a limpeza não foi confirmada.',
+        denied: true,
+      );
+    }
+  }
+
+  /// If confirmed revocation could not remove the encrypted cache, invalidate
+  /// this local offline lease for ALL replicas. Online credentials are not
+  /// widened. Old copies cannot be opened after a new session key is persisted.
+  Future<void> invalidateOfflineProof(String account, String expectedKey) {
+    if (collaborationOwner != account ||
+        collaborationSessionKey != expectedKey) {
+      return Future.value();
+    }
+    final existing = _proofInvalidation;
+    if (existing != null) return existing;
+    // This rare path runs outside an RPC, once the UI knows authorization
+    // ended but cache deletion failed. Exclude other session mutations while
+    // waiting for any already-running request and performing the key rotation.
+    final operation = Future<void>.microtask(() async {
+      if (busy) {
+        final idle = Completer<void>();
+        void observe() {
+          if (!busy && !idle.isCompleted) idle.complete();
+        }
+
+        addListener(observe);
+        try {
+          observe();
+          await idle.future;
+        } finally {
+          removeListener(observe);
+        }
+      }
+      await _rotateOfflineProof(account, expectedKey);
+    });
+    _proofInvalidation = operation;
+    return operation.whenComplete(() {
+      if (identical(_proofInvalidation, operation)) {
+        _proofInvalidation = null;
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> _rotateOfflineProof(String account, String expectedKey) async {
+    if (collaborationOwner != account ||
+        collaborationSessionKey != expectedKey) {
+      return;
+    }
+    try {
+      final raw = await _storage.read(key: '${_scope}_session');
+      if (raw == null) throw const FormatException('Sessão indisponível.');
+      final saved = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      if (!_validPersistedSession(saved) ||
+          saved['owner'] != account ||
+          saved['collaboration_session'] != expectedKey ||
+          collaborationOwner != account ||
+          collaborationSessionKey != expectedKey) {
+        throw const FormatException('Sessão alterada.');
+      }
+      // First tombstone the old identity. Even if the subsequent session
+      // write fails, cold restore cannot use the revoked cache.
+      await _storage.write(key: '${_scope}_ended', value: expectedKey);
+      saved['collaboration_session'] = _random();
+      await _storage.write(key: '${_scope}_session', value: jsonEncode(saved));
+      if (collaborationOwner == account &&
+          collaborationSessionKey == expectedKey) {
+        _setSession(owner == account ? saved : null);
+        _initialized = owner != null;
+        notifyListeners();
+        await CollaborationBackground.signedOut();
+      }
+    } catch (_) {
+      if (collaborationOwner == account &&
+          collaborationSessionKey == expectedKey) {
+        try {
+          await _endLocalSession(account, expectedKey);
+        } catch (_) {
+          // UI identity already cleared; never reopen old content in memory.
+        }
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _restore() async {
     if (_initialized) return;
-    final raw = await _storage.read(key: '${_scope}_session');
-    if (raw != null) {
-      final old = jsonDecode(raw) as Map<String, dynamic>;
-      if (old['client'] != _client ||
-          old['owner'] is! String ||
-          old['refresh_token'] is! String) {
-        throw StateError('Invalid session');
+    Map<String, dynamic>? old;
+    try {
+      final raw = await _storage.read(key: '${_scope}_session');
+      if (raw == null) {
+        _setSession(null);
+        _initialized = true;
+        return;
       }
-      // Verify or refresh before exposing any cloud photo.
+      old = jsonDecode(raw) as Map<String, dynamic>;
+      if (!_validPersistedSession(old)) {
+        throw const FormatException('Sessão local inválida.');
+      }
+      final key = old['collaboration_session'];
+      if (key != null &&
+          (key is! String || !validCollaborationSessionKey(key))) {
+        throw const FormatException('Identidade local inválida.');
+      }
+      if (key != null && await _storage.read(key: '${_scope}_ended') == key) {
+        throw const CoverCloudFailure('Sessão encerrada.', denied: true);
+      }
+
+      // Verify or refresh before exposing any cloud photo or granting RPCs.
       if ((old['expiry'] as int) >
           DateTime.now().millisecondsSinceEpoch + 60000) {
         final identity = await _json(
@@ -287,31 +519,82 @@ class CoverCloud extends ChangeNotifier {
         );
         if (identity['sub'] != old['owner'] ||
             identity['email_verified'] != true) {
-          throw StateError('Invalid identity');
+          throw const CoverCloudFailure(
+            'Identidade não autorizada.',
+            denied: true,
+          );
         }
-        _session = old;
+        if (key == null) {
+          // Older builds had no local session identity. Add it only after
+          // successful online verification, never on an offline restore.
+          old['collaboration_session'] = _random();
+          await _storage.write(
+            key: '${_scope}_session',
+            value: jsonEncode(old),
+          );
+        }
+        _setSession(old);
       } else {
         await _refresh(old);
       }
+      _initialized = true;
+    } on CoverCloudFailure catch (error) {
+      final account = old?['owner'];
+      final key = old?['collaboration_session'];
+      if (error.denied) {
+        await _endLocalSession(
+          account is String ? account : null,
+          key is String ? key : null,
+        );
+      } else if (error.transient &&
+          old != null &&
+          _validPersistedSession(old) &&
+          account is String &&
+          key is String &&
+          validCollaborationSessionKey(key)) {
+        // No bearer token exposed. Only same-session encrypted cache may open.
+        _setSession(null, offlineOwner: account, offlineKey: key);
+      } else {
+        _setSession(null);
+      }
+      rethrow;
+    } catch (_) {
+      _setSession(null);
+      rethrow;
     }
-    _initialized = true;
   }
 
   Future<void> _refresh(Map<String, dynamic> old) async {
-    await _accept(
-      await _json(
-        'POST',
-        '/auth/v1/oauth/token',
-        form: {
-          'grant_type': 'refresh_token',
-          'client_id': _client,
-          'refresh_token': old['refresh_token'] as String,
-        },
-      ),
-      expected: old['owner'] as String,
-      refresh: old['refresh_token'] as String,
-    );
+    try {
+      await _accept(
+        await _json(
+          'POST',
+          '/auth/v1/oauth/token',
+          form: {
+            'grant_type': 'refresh_token',
+            'client_id': _client,
+            'refresh_token': old['refresh_token'] as String,
+          },
+        ),
+        expected: old['owner'] as String,
+        refresh: old['refresh_token'] as String,
+        sessionKey: old['collaboration_session'] as String?,
+      );
+    } on CoverCloudFailure catch (error) {
+      // Cold restore performs its own invalidation. For an established
+      // session, a rejected refresh must revoke local access immediately.
+      if (error.denied && _session != null) {
+        await _endLocalSession(
+          old['owner'] as String,
+          old['collaboration_session'] as String?,
+        );
+      }
+      rethrow;
+    }
   }
+
+  /// Background worker cannot consume a pending interactive OAuth callback.
+  Future<void> restoreForBackground() => _run(_restore);
 
   Future<void> resume() async {
     if (!configured) return;
@@ -332,27 +615,32 @@ class CoverCloud extends ChangeNotifier {
 
   Future<void> signOut() => _run(() async {
     final token = _token;
-    await _storage.delete(key: '${_scope}_pending');
-    await _storage.delete(key: '${_scope}_session');
-    _session = null;
-    _initialized = true;
-    if (token != null) {
-      try {
-        await _request(
-          'POST',
-          '/auth/v1/logout',
-          query: {'scope': 'local'},
-          token: token,
-          max: 65536,
-        );
-      } catch (_) {}
+    final oldOwner = collaborationOwner;
+    final oldKey = collaborationSessionKey;
+    try {
+      await _endLocalSession(oldOwner, oldKey);
+    } finally {
+      if (token != null) {
+        try {
+          await _request(
+            'POST',
+            '/auth/v1/logout',
+            query: {'scope': 'local'},
+            token: token,
+            max: 65536,
+          );
+        } catch (_) {}
+      }
     }
   });
   Future<String> _access() async {
     await _restore();
     final session = _session;
     if (session == null) {
-      throw const CoverCloudFailure('Entre na Conta Miau em Ajustes.');
+      throw const CoverCloudFailure(
+        'Entre na Conta Miau em Ajustes.',
+        denied: true,
+      );
     }
     if ((session['expiry'] as int) <=
         DateTime.now().millisecondsSinceEpoch + 60000) {
@@ -362,19 +650,48 @@ class CoverCloud extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> collaboration(
-    String expectedOwner, String action, Map<String, Object?> args,
+    String expectedOwner,
+    String action,
+    Map<String, Object?> args,
   ) => _run(() async {
-    final token = await _access();
-    if (owner != expectedOwner) {
-      throw const CoverCloudFailure('A conta mudou. Abra a colaboração novamente.');
+    // Snapshot the requested account/session before an asynchronous refresh.
+    final expectedKey = collaborationSessionKey;
+    if (collaborationOwner != expectedOwner || expectedKey == null) {
+      throw const CoverCloudFailure(
+        'A conta mudou. Abra a colaboração novamente.',
+        denied: true,
+      );
     }
-    final raw = await _request(
-      'POST', '/rest/v1/rpc/viagens_collaboration_v1',
-      token: token, jsonBody: true,
-      body: Uint8List.fromList(utf8.encode(jsonEncode({'action': action, 'args': args}))),
-      max: 512 * 1024,
-    );
-    if (owner != expectedOwner) throw const CoverCloudFailure('A conta mudou.');
+    final token = await _access();
+    if (owner != expectedOwner || collaborationSessionKey != expectedKey) {
+      throw const CoverCloudFailure(
+        'A conta mudou. Abra a colaboração novamente.',
+        denied: true,
+      );
+    }
+    Uint8List raw;
+    try {
+      raw = await _request(
+        'POST',
+        '/rest/v1/rpc/viagens_collaboration_v1',
+        token: token,
+        jsonBody: true,
+        body: Uint8List.fromList(
+          utf8.encode(jsonEncode({'action': action, 'args': args})),
+        ),
+        max: 512 * 1024,
+      );
+    } on CoverCloudFailure catch (error) {
+      if (error.statusCode == 401) {
+        await _endLocalSession(expectedOwner, expectedKey);
+      }
+      // A 403 can describe a particular group rather than the account;
+      // the collaboration caller performs narrowly scoped cache revocation.
+      rethrow;
+    }
+    if (owner != expectedOwner || collaborationSessionKey != expectedKey) {
+      throw const CoverCloudFailure('A conta mudou.', denied: true);
+    }
     return Map<String, dynamic>.from(jsonDecode(utf8.decode(raw)) as Map);
   });
 

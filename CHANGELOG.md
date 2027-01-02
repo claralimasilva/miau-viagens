@@ -1,7 +1,9 @@
 # Histórico
 ## 0.10.0 — Batch 10 (proposto)
 - Espaços compartilhados opcionais, convites com expiração, papéis, fila local e conflitos por item.
-- Backend de colaboração preparado para revisão; não ativado em produção nesta etapa.
+- Vínculos explícitos e atualização bidirecional de roteiro, orçamento e bagagem; protege campos pessoais e conflitos.
+- Fila e cache individualmente cifrados; reabertura offline read-only da última participação confirmada por até 7 dias.
+- Sincronização automática opcional em segundo plano e notificações genéricas; backend isolado no Supabase existente, validado em PostgreSQL descartável.
 
 ## 0.9.0 — Batch 9 (proposto)
 - Diário local por viagem: relatos, fotos em resolução de até 3.000 px, avaliações, favoritos, filtros e retrospectivas reais.

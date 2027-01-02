@@ -64,13 +64,17 @@ class _CoverCloudSettingsState extends State<CoverCloudSettings>
           ),
           if (cloud.message != null)
             Semantics(liveRegion: true, child: Text(cloud.message!)),
-          if (cloud.owner == null)
+          if (cloud.collaborationOwner == null)
             FilledButton.tonal(
               onPressed: cloud.busy ? null : () => _action(cloud.startLogin),
               child: const Text('Conectar Conta Miau'),
             )
           else ...[
-            Text(cloud.email ?? 'Conta Miau conectada'),
+            Text(
+              cloud.owner == null
+                  ? 'Conta Miau neste aparelho, aguardando conexão.'
+                  : cloud.email ?? 'Conta Miau conectada',
+            ),
             OutlinedButton(
               onPressed: cloud.busy ? null : () => _action(cloud.signOut),
               child: const Text('Sair da Conta Miau'),

@@ -539,6 +539,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       );
     } finally {
       _editorOpen = false;
+      unawaited(_refreshPackingSummary());
+      unawaited(_retainTravelReminders());
       unawaited(_consumeTravelTap());
     }
   }
@@ -679,8 +681,12 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                           ? _openTravel
                           : null,
                       onDiary: widget.trips is DiaryStore ? _openDiary : null,
-                      onShareTrip: widget.trips is CollaborationStore ? _openCollaboration : null,
-                      onCollaboration: widget.trips is CollaborationStore ? () => _openCollaboration() : null,
+                      onShareTrip: widget.trips is CollaborationStore
+                          ? _openCollaboration
+                          : null,
+                      onCollaboration: widget.trips is CollaborationStore
+                          ? () => _openCollaboration()
+                          : null,
                     ),
                   if (widget.trips is PlaceStore)
                     PlacesPage(
