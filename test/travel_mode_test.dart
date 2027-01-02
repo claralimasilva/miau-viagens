@@ -173,6 +173,9 @@ void main() {
       await db.savePlace(p, editing: false);
       await db.linkTripPlace(id, p.id, true);
       // Remove the v9/v10 tables to reconstruct v8 without losing real v8 data.
+      await db.customStatement('DROP TABLE diary_drafts');
+      await db.customStatement('DROP TABLE diary_photos');
+      await db.customStatement('DROP TABLE diary_entries');
       await db.customStatement('DROP TABLE linked_reminders');
       await db.customStatement('DROP TABLE travel_data');
       await db.customStatement('PRAGMA user_version=8');

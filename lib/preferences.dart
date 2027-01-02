@@ -7,6 +7,8 @@ import 'package:path/path.dart' as path;
 import 'package:drift/drift.dart';
 
 import 'diary.dart';
+import 'diary_cipher.dart';
+import 'diary_drafts.dart';
 import 'finance.dart';
 import 'itinerary.dart';
 import 'packing.dart';
@@ -50,7 +52,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v11 adds local diary entries and bounded photo copies.
+/// Schema v12 encrypts diary records, photos, thumbnails and recoverable drafts.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -66,19 +68,22 @@ class LocalDatabase extends GeneratedDatabase
         PlaceStore,
         TravelModeStore,
         LinkedReminderStore,
-        DiaryStore {
+        DiaryStore,
+        DiaryDraftStore {
   LocalDatabase(
     super.executor, {
     this.coverDirectory,
     this.reminderResolver,
     this.reminderNow,
+    this.diaryCipher = const AndroidDiaryCipher(),
   });
   final Directory? coverDirectory;
   final ReminderResolver? reminderResolver;
   final DateTime Function()? reminderNow;
+  final DiaryCipher diaryCipher;
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -111,9 +116,11 @@ class LocalDatabase extends GeneratedDatabase
       await _createDiary();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 11) {
+      if (from < 1 || from >= to || to != 12) {
         throw StateError('Migração não suportada: $from → $to');
       }
+      // Clear remnants of legacy plaintext pages during the transactional rewrite.
+      if (from == 11) await customStatement('PRAGMA secure_delete=ON');
       await transaction(() async {
         if (from == 1) {
           await _createTrips();
@@ -127,7 +134,11 @@ class LocalDatabase extends GeneratedDatabase
         if (from < 8) await _createPlaces();
         if (from < 9) await _createTravelMode();
         if (from < 10) await _createLinkedReminders();
-        await _createDiary();
+        if (from < 11) {
+          await _createDiary();
+        } else {
+          await _migrateDiaryV11();
+        }
       });
     },
   );
@@ -510,7 +521,10 @@ class LocalDatabase extends GeneratedDatabase
       }
       if (schemaVersion >= 11) {
         await customStatement('DELETE FROM diary_photos WHERE trip_id=?', [id]);
-        await customStatement('DELETE FROM diary_entries WHERE trip_id=?', [id]);
+        await customStatement('DELETE FROM diary_entries WHERE trip_id=?', [
+          id,
+        ]);
+        await customStatement('DELETE FROM diary_drafts WHERE trip_id=?', [id]);
       }
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
@@ -1927,8 +1941,7 @@ class LocalDatabase extends GeneratedDatabase
       CREATE TABLE diary_entries (
         trip_id INTEGER NOT NULL,
         id TEXT NOT NULL,
-        day TEXT NOT NULL,
-        payload TEXT NOT NULL,
+        payload BLOB NOT NULL CHECK(length(payload) BETWEEN 30 AND ${256 * 1024 + diaryCipherOverhead}),
         PRIMARY KEY (trip_id,id)
       )
     ''');
@@ -1937,23 +1950,156 @@ class LocalDatabase extends GeneratedDatabase
         trip_id INTEGER NOT NULL,
         entry_id TEXT NOT NULL,
         id TEXT NOT NULL,
-        photo BLOB NOT NULL CHECK(length(photo) BETWEEN 4 AND 1048576),
-        thumbnail BLOB NOT NULL CHECK(length(thumbnail) BETWEEN 8 AND 262144),
+        photo BLOB NOT NULL CHECK(length(photo) BETWEEN ${4 + diaryCipherOverhead} AND ${diaryPhotoLimit + diaryCipherOverhead}),
+        thumbnail BLOB NOT NULL CHECK(length(thumbnail) BETWEEN ${8 + diaryCipherOverhead} AND ${diaryThumbnailLimit + diaryCipherOverhead}),
         PRIMARY KEY (trip_id,entry_id,id)
       )
     ''');
+    await customStatement('''
+      CREATE TABLE diary_drafts (
+        trip_id INTEGER NOT NULL,
+        draft_key TEXT NOT NULL,
+        payload BLOB NOT NULL CHECK(length(payload) BETWEEN 30 AND ${256 * 1024 + diaryCipherOverhead}),
+        PRIMARY KEY (trip_id,draft_key)
+      )
+    ''');
+  }
+
+  String _diaryScope(
+    String type,
+    int tripId,
+    String entryId, [
+    String? photoId,
+  ]) {
+    if (tripId <= 0 ||
+        (!validDiaryId(entryId) && !(type == 'draft' && entryId == 'new')) ||
+        (photoId != null && !validDiaryId(photoId))) {
+      throw ArgumentError('Identidade de diário inválida');
+    }
+    return 'diary-$type:$tripId:$entryId${photoId == null ? '' : ':$photoId'}';
+  }
+
+  Future<void> _ensureDiaryKey() async {
+    final count = await customSelect('''
+      SELECT (EXISTS(SELECT 1 FROM diary_entries) OR
+              EXISTS(SELECT 1 FROM diary_photos) OR
+              EXISTS(SELECT 1 FROM diary_drafts)) AS existing
+    ''').getSingle();
+    await diaryCipher.ensureKey(hasRecords: count.read<int>('existing') != 0);
+  }
+
+  Future<Uint8List> _sealDiary(String scope, Uint8List bytes) async {
+    final encrypted = await diaryCipher.seal(scope, bytes);
+    if (encrypted.length != bytes.length + diaryCipherOverhead) {
+      throw StateError('Envelope do diário inválido');
+    }
+    return encrypted;
+  }
+
+  Future<Uint8List> _openDiary(String scope, Uint8List bytes) async {
+    final plain = await diaryCipher.open(scope, bytes);
+    if (plain.length + diaryCipherOverhead != bytes.length) {
+      throw StateError('Envelope do diário inválido');
+    }
+    return plain;
+  }
+
+  Uint8List _diaryJson(Map<String, Object?> fields) {
+    final bytes = Uint8List.fromList(utf8.encode(jsonEncode(fields)));
+    if (bytes.length > 256 * 1024) {
+      throw StateError('Conteúdo do diário muito grande');
+    }
+    return bytes;
+  }
+
+  Map<String, dynamic> _decodeDiary(Uint8List bytes) =>
+      Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
+
+  // A v11 beta may have saved plaintext. Encrypt every row inside the same
+  // schema transaction; never discard an unreadable row or recreate a key
+  // over existing v12 ciphertext. Process photos one at a time.
+  Future<void> _migrateDiaryV11() async {
+    await customStatement(
+      'ALTER TABLE diary_entries RENAME TO diary_entries_v11',
+    );
+    await customStatement(
+      'ALTER TABLE diary_photos RENAME TO diary_photos_v11',
+    );
+    await _createDiary();
+    final entries = await customSelect(
+      'SELECT trip_id,id,day,payload FROM diary_entries_v11 ORDER BY rowid',
+    ).get();
+    if (entries.isNotEmpty) await _ensureDiaryKey();
+    for (final row in entries) {
+      final tripId = row.read<int>('trip_id');
+      final id = row.read<String>('id');
+      final entry = DiaryEntry.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(row.read<String>('payload')) as Map,
+        ),
+      );
+      if (entry.tripId != tripId ||
+          entry.id != id ||
+          entry.day != row.read<String>('day') ||
+          entry.validate() != null) {
+        throw StateError('Memória antiga inválida');
+      }
+      await _requirePackingTrip(tripId);
+      final payload = await _sealDiary(
+        _diaryScope('entry', tripId, id),
+        _diaryJson(entry.toJson()),
+      );
+      await customStatement(
+        'INSERT INTO diary_entries(trip_id,id,payload) VALUES(?,?,?)',
+        [tripId, id, payload],
+      );
+    }
+    final photos = await customSelect(
+      'SELECT rowid AS source_row FROM diary_photos_v11 ORDER BY rowid',
+    ).get();
+    for (final source in photos) {
+      final row = await customSelect(
+        'SELECT trip_id,entry_id,id,photo,thumbnail FROM diary_photos_v11 WHERE rowid=?',
+        variables: [Variable<int>(source.read<int>('source_row'))],
+      ).getSingle();
+      final tripId = row.read<int>('trip_id');
+      final entryId = row.read<String>('entry_id');
+      final id = row.read<String>('id');
+      final photo = DiaryPhotoInput(
+        id,
+        row.read<Uint8List>('photo'),
+        row.read<Uint8List>('thumbnail'),
+      );
+      if (!photo.valid) throw StateError('Foto antiga inválida');
+      await _requireDiary(tripId, entryId);
+      await _insertDiaryPhoto(tripId, entryId, photo);
+    }
+    await customStatement('DROP TABLE diary_photos_v11');
+    await customStatement('DROP TABLE diary_entries_v11');
   }
 
   @override
   Future<List<DiaryEntry>> listDiary(int tripId) async {
     final rows = await customSelect(
-      'SELECT payload FROM diary_entries WHERE trip_id=? ORDER BY day DESC,rowid DESC',
+      'SELECT id,payload FROM diary_entries WHERE trip_id=? ORDER BY rowid DESC',
       variables: [Variable<int>(tripId)],
     ).get();
-    return [
-      for (final row in rows)
-        DiaryEntry.fromJson(Map<String,dynamic>.from(jsonDecode(row.read<String>('payload')) as Map)),
-    ];
+    final entries = <DiaryEntry>[];
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final payload = await _openDiary(
+        _diaryScope('entry', tripId, id),
+        row.read<Uint8List>('payload'),
+      );
+      final entry = DiaryEntry.fromJson(_decodeDiary(payload));
+      if (entry.tripId != tripId ||
+          entry.id != id ||
+          entry.validate() != null) {
+        throw StateError('Memória protegida inválida');
+      }
+      entries.add(entry);
+    }
+    return filterDiary(entries, '');
   }
 
   @override
@@ -1962,95 +2108,258 @@ class LocalDatabase extends GeneratedDatabase
     if (error != null) throw ArgumentError(error);
     await transaction(() async {
       await _requirePackingTrip(entry.tripId);
-      final payload = jsonEncode(entry.toJson());
+      await _ensureDiaryKey();
+      final scope = _diaryScope('entry', entry.tripId, entry.id);
       if (editing) {
+        // Never overwrite a corrupted or undecryptable record.
+        final old = await customSelect(
+          'SELECT payload FROM diary_entries WHERE trip_id=? AND id=?',
+          variables: [Variable<int>(entry.tripId), Variable<String>(entry.id)],
+        ).getSingleOrNull();
+        if (old == null) throw StateError('Memória não encontrada');
+        final existing = DiaryEntry.fromJson(
+          _decodeDiary(await _openDiary(scope, old.read<Uint8List>('payload'))),
+        );
+        if (existing.tripId != entry.tripId ||
+            existing.id != entry.id ||
+            existing.validate() != null) {
+          throw StateError('Memória protegida inválida');
+        }
+        final payload = await _sealDiary(scope, _diaryJson(entry.toJson()));
         final changed = await customUpdate(
-          'UPDATE diary_entries SET day=?,payload=? WHERE trip_id=? AND id=?',
-          variables:[Variable<String>(entry.day),Variable<String>(payload),
-            Variable<int>(entry.tripId),Variable<String>(entry.id)],
+          'UPDATE diary_entries SET payload=? WHERE trip_id=? AND id=?',
+          variables: [
+            Variable<Uint8List>(payload),
+            Variable<int>(entry.tripId),
+            Variable<String>(entry.id),
+          ],
           updates: const {},
         );
         if (changed != 1) throw StateError('Memória não encontrada');
       } else {
-        final count=await customSelect('SELECT count(*) AS n FROM diary_entries WHERE trip_id=?',
-          variables:[Variable<int>(entry.tripId)]).getSingle();
-        if(count.read<int>('n')>=diaryEntryLimit) throw StateError('Limite de memórias');
-        await customStatement('INSERT INTO diary_entries(trip_id,id,day,payload) VALUES(?,?,?,?)',
-          [entry.tripId,entry.id,entry.day,payload]);
+        final count = await customSelect(
+          'SELECT count(*) AS n FROM diary_entries WHERE trip_id=?',
+          variables: [Variable<int>(entry.tripId)],
+        ).getSingle();
+        if (count.read<int>('n') >= diaryEntryLimit) {
+          throw StateError('Limite de memórias');
+        }
+        final payload = await _sealDiary(scope, _diaryJson(entry.toJson()));
+        await customStatement(
+          'INSERT INTO diary_entries(trip_id,id,payload) VALUES(?,?,?)',
+          [entry.tripId, entry.id, payload],
+        );
       }
     });
   }
 
-  Future<void> _requireDiary(int tripId,String entryId) async {
-    final row=await customSelect('SELECT id FROM diary_entries WHERE trip_id=? AND id=?',
-      variables:[Variable<int>(tripId),Variable<String>(entryId)]).getSingleOrNull();
-    if(row==null) throw StateError('Memória não encontrada');
+  Future<void> _requireDiary(int tripId, String entryId) async {
+    final row = await customSelect(
+      'SELECT id FROM diary_entries WHERE trip_id=? AND id=?',
+      variables: [Variable<int>(tripId), Variable<String>(entryId)],
+    ).getSingleOrNull();
+    if (row == null) throw StateError('Memória não encontrada');
   }
 
   @override
-  Future<void> deleteDiary(int tripId,String entryId) async {
+  Future<void> deleteDiary(int tripId, String entryId) async {
     await transaction(() async {
-      await _requireDiary(tripId,entryId);
-      await customStatement('DELETE FROM diary_photos WHERE trip_id=? AND entry_id=?',[tripId,entryId]);
-      await customStatement('DELETE FROM diary_entries WHERE trip_id=? AND id=?',[tripId,entryId]);
+      await _requireDiary(tripId, entryId);
+      await customStatement(
+        'DELETE FROM diary_photos WHERE trip_id=? AND entry_id=?',
+        [tripId, entryId],
+      );
+      await customStatement(
+        'DELETE FROM diary_drafts WHERE trip_id=? AND draft_key=?',
+        [tripId, entryId],
+      );
+      await customStatement(
+        'DELETE FROM diary_entries WHERE trip_id=? AND id=?',
+        [tripId, entryId],
+      );
     });
   }
 
   @override
-  Future<List<DiaryPhoto>> listDiaryPhotos(int tripId,String entryId) async {
-    final rows=await customSelect(
-      'SELECT id,thumbnail,length(photo)+length(thumbnail) AS size FROM diary_photos WHERE trip_id=? AND entry_id=? ORDER BY rowid',
-      variables:[Variable<int>(tripId),Variable<String>(entryId)]).get();
-    return [
-      for(final row in rows)
-        DiaryPhoto(row.read<String>('id'),row.read<Uint8List>('thumbnail'),row.read<int>('size')),
-    ];
+  Future<List<DiaryPhoto>> listDiaryPhotos(int tripId, String entryId) async {
+    final rows = await customSelect(
+      'SELECT id,thumbnail,length(photo)+length(thumbnail)-${2 * diaryCipherOverhead} AS size FROM diary_photos WHERE trip_id=? AND entry_id=? ORDER BY rowid',
+      variables: [Variable<int>(tripId), Variable<String>(entryId)],
+    ).get();
+    final result = <DiaryPhoto>[];
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final thumbnail = await _openDiary(
+        _diaryScope('thumb', tripId, entryId, id),
+        row.read<Uint8List>('thumbnail'),
+      );
+      result.add(DiaryPhoto(id, thumbnail, row.read<int>('size')));
+    }
+    return result;
   }
 
   @override
-  Future<Uint8List> readDiaryPhoto(int tripId,String entryId,String photoId) async {
-    final row=await customSelect('SELECT photo FROM diary_photos WHERE trip_id=? AND entry_id=? AND id=?',
-      variables:[Variable<int>(tripId),Variable<String>(entryId),Variable<String>(photoId)]).getSingleOrNull();
-    if(row==null) throw StateError('Foto não encontrada');
-    return row.read<Uint8List>('photo');
+  Future<Uint8List> readDiaryPhoto(
+    int tripId,
+    String entryId,
+    String photoId,
+  ) async {
+    final row = await customSelect(
+      'SELECT photo FROM diary_photos WHERE trip_id=? AND entry_id=? AND id=?',
+      variables: [
+        Variable<int>(tripId),
+        Variable<String>(entryId),
+        Variable<String>(photoId),
+      ],
+    ).getSingleOrNull();
+    if (row == null) throw StateError('Foto não encontrada');
+    return _openDiary(
+      _diaryScope('photo', tripId, entryId, photoId),
+      row.read<Uint8List>('photo'),
+    );
   }
 
-  Future<(int,int)> _diaryPhotoTotals(int tripId) async {
-    final row=await customSelect('SELECT count(*) AS n,coalesce(sum(length(photo)+length(thumbnail)),0) AS bytes FROM diary_photos WHERE trip_id=?',
-      variables:[Variable<int>(tripId)]).getSingle();
-    return (row.read<int>('n'),row.read<int>('bytes'));
+  Future<(int, int)> _diaryPhotoTotals(int tripId) async {
+    final row = await customSelect(
+      'SELECT count(*) AS n,coalesce(sum(length(photo)+length(thumbnail)-${2 * diaryCipherOverhead}),0) AS bytes FROM diary_photos WHERE trip_id=?',
+      variables: [Variable<int>(tripId)],
+    ).getSingle();
+    return (row.read<int>('n'), row.read<int>('bytes'));
+  }
+
+  Future<void> _insertDiaryPhoto(
+    int tripId,
+    String entryId,
+    DiaryPhotoInput photo,
+  ) async {
+    final encrypted = await _sealDiary(
+      _diaryScope('photo', tripId, entryId, photo.id),
+      photo.bytes,
+    );
+    final thumbnail = await _sealDiary(
+      _diaryScope('thumb', tripId, entryId, photo.id),
+      photo.thumbnail,
+    );
+    await customStatement(
+      'INSERT INTO diary_photos(trip_id,entry_id,id,photo,thumbnail) VALUES(?,?,?,?,?)',
+      [tripId, entryId, photo.id, encrypted, thumbnail],
+    );
   }
 
   @override
-  Future<void> addDiaryPhoto(int tripId,String entryId,DiaryPhotoInput photo) async {
-    if(!photo.valid) throw ArgumentError('Foto inválida');
-    await transaction(()async{
-      await _requireDiary(tripId,entryId);
-      final count=await customSelect('SELECT count(*) AS n FROM diary_photos WHERE trip_id=? AND entry_id=?',
-        variables:[Variable<int>(tripId),Variable<String>(entryId)]).getSingle();
-      final totals=await _diaryPhotoTotals(tripId);
-      if(count.read<int>('n')>=diaryPhotosPerEntry ||
-          totals.$2+photo.bytes.length+photo.thumbnail.length>diaryTripLimit) {
+  Future<void> addDiaryPhoto(
+    int tripId,
+    String entryId,
+    DiaryPhotoInput photo,
+  ) async {
+    if (!photo.valid) throw ArgumentError('Foto inválida');
+    await transaction(() async {
+      await _requireDiary(tripId, entryId);
+      await _ensureDiaryKey();
+      final count = await customSelect(
+        'SELECT count(*) AS n FROM diary_photos WHERE trip_id=? AND entry_id=?',
+        variables: [Variable<int>(tripId), Variable<String>(entryId)],
+      ).getSingle();
+      final totals = await _diaryPhotoTotals(tripId);
+      if (count.read<int>('n') >= diaryPhotosPerEntry ||
+          totals.$2 + photo.bytes.length + photo.thumbnail.length >
+              diaryTripLimit) {
         throw StateError('Limite de fotos atingido');
       }
-      await customStatement('INSERT INTO diary_photos(trip_id,entry_id,id,photo,thumbnail) VALUES(?,?,?,?,?)',
-        [tripId,entryId,photo.id,photo.bytes,photo.thumbnail]);
+      await _insertDiaryPhoto(tripId, entryId, photo);
     });
   }
 
   @override
-  Future<void> deleteDiaryPhoto(int tripId,String entryId,String photoId) async {
-    final changed=await customUpdate('DELETE FROM diary_photos WHERE trip_id=? AND entry_id=? AND id=?',
-      variables:[Variable<int>(tripId),Variable<String>(entryId),Variable<String>(photoId)],updates:const {});
-    if(changed!=1) throw StateError('Foto não encontrada');
+  Future<void> deleteDiaryPhoto(
+    int tripId,
+    String entryId,
+    String photoId,
+  ) async {
+    final changed = await customUpdate(
+      'DELETE FROM diary_photos WHERE trip_id=? AND entry_id=? AND id=?',
+      variables: [
+        Variable<int>(tripId),
+        Variable<String>(entryId),
+        Variable<String>(photoId),
+      ],
+      updates: const {},
+    );
+    if (changed != 1) throw StateError('Foto não encontrada');
   }
 
   @override
   Future<DiarySummary> diarySummary(int tripId) async {
-    return transaction(()async{
-      final entries=await listDiary(tripId);
-      final totals=await _diaryPhotoTotals(tripId);
-      return DiarySummary(entries,totals.$1,totals.$2);
+    return transaction(() async {
+      final entries = await listDiary(tripId);
+      final totals = await _diaryPhotoTotals(tripId);
+      return DiarySummary(entries, totals.$1, totals.$2);
+    });
+  }
+
+  @override
+  Future<Map<String, dynamic>?> loadDiaryDraft(
+    int tripId,
+    String? entryId,
+  ) async {
+    final draftKey = entryId ?? 'new';
+    final scope = _diaryScope('draft', tripId, draftKey);
+    final row = await customSelect(
+      'SELECT payload FROM diary_drafts WHERE trip_id=? AND draft_key=?',
+      variables: [Variable<int>(tripId), Variable<String>(draftKey)],
+    ).getSingleOrNull();
+    if (row == null) return null;
+    final fields = _decodeDiary(
+      await _openDiary(scope, row.read<Uint8List>('payload')),
+    );
+    return DiaryDraftSnapshot.fromJson(
+      fields,
+      tripId: tripId,
+      editId: entryId,
+    ).toJson();
+  }
+
+  @override
+  Future<void> saveDiaryDraft(
+    int tripId,
+    String? entryId,
+    Map<String, dynamic> fields,
+  ) async {
+    final draftKey = entryId ?? 'new';
+    final scope = _diaryScope('draft', tripId, draftKey);
+    await transaction(() async {
+      await _requirePackingTrip(tripId);
+      if (entryId != null) await _requireDiary(tripId, entryId);
+      await _ensureDiaryKey();
+      // Do not overwrite an unreadable draft.
+      await loadDiaryDraft(tripId, entryId);
+      final checked = DiaryDraftSnapshot.fromJson(
+        fields,
+        tripId: tripId,
+        editId: entryId,
+      ).checkedJson();
+      final payload = await _sealDiary(scope, _diaryJson(checked));
+      await customStatement(
+        'INSERT INTO diary_drafts(trip_id,draft_key,payload) VALUES(?,?,?) ON CONFLICT(trip_id,draft_key) DO UPDATE SET payload=excluded.payload',
+        [tripId, draftKey, payload],
+      );
+    });
+  }
+
+  @override
+  Future<void> finishDiaryDraft(
+    int tripId,
+    String? entryId,
+    Future<void> Function() commit,
+  ) async {
+    final draftKey = entryId ?? 'new';
+    _diaryScope('draft', tripId, draftKey);
+    await transaction(() async {
+      await commit();
+      await customStatement(
+        'DELETE FROM diary_drafts WHERE trip_id=? AND draft_key=?',
+        [tripId, draftKey],
+      );
     });
   }
 }

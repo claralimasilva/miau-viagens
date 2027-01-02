@@ -31,7 +31,7 @@ public final class DiaryShare {
                 if(text==null||text.length()>10000)throw new IllegalArgumentException();
                 Intent send=new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT,text);
                 if(photo!=null){
-                    if(photo.length<4||photo.length>1048576||
+                    if(photo.length<4||photo.length>6*1024*1024||
                         (photo[0]&255)!=255||(photo[1]&255)!=216||
                         (photo[photo.length-2]&255)!=255||(photo[photo.length-1]&255)!=217)throw new IllegalArgumentException();
                     clean();

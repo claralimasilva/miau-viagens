@@ -1,7 +1,8 @@
 # Histórico
 ## 0.9.0 — Batch 9 (proposto)
-- Diário local por viagem: relatos, fotos reduzidas, avaliações, favoritos, filtros e retrospectivas reais.
-- Compartilhamento explícito de relato, foto selecionada ou resumo; migração SQLite v11 e limites cumulativos.
+- Diário local por viagem: relatos, fotos em resolução de até 3.000 px, avaliações, favoritos, filtros e retrospectivas reais.
+- Rascunhos recuperáveis; criptografia individual de relatos, fotos, miniaturas e rascunhos (SQLite v12), com chave protegida no Android.
+- Exportação local de álbum completo e retrospectiva em PDF, com ação explícita para salvar ou compartilhar.
 
 ## 0.8.0 — Batch 8 (proposto)
 - Modo viagem com agenda local por fuso, próxima atividade, acesso protegido a reservas/documentos, bagagem e despesas recentes.

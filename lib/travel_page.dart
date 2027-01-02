@@ -357,7 +357,9 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
     _routeOpen = true;
     try {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => DiaryPage(trip: widget.trip, store: store)),
+        MaterialPageRoute(
+          builder: (_) => DiaryPage(trip: widget.trip, store: store),
+        ),
       );
     } finally {
       _routeOpen = false;

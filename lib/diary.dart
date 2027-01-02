@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'trips.dart';
 
-const diaryPhotoLimit = 1024 * 1024;
+const diaryPhotoLimit = 6 * 1024 * 1024;
 const diaryThumbnailLimit = 256 * 1024;
-const diaryTripLimit = 48 * 1024 * 1024;
+const diaryTripLimit = 96 * 1024 * 1024;
 const diaryEntryLimit = 500;
 const diaryPhotosPerEntry = 12;
 
@@ -23,9 +23,10 @@ enum MemoryKind {
 
 String diaryId() {
   final random = Random.secure();
-  return List.generate(16, (_) => random.nextInt(256))
-      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-      .join();
+  return List.generate(
+    16,
+    (_) => random.nextInt(256),
+  ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
 }
 
 bool validDiaryId(String id) => RegExp(r'^[a-f0-9]{32}$').hasMatch(id);
@@ -54,8 +55,15 @@ class DiaryEntry {
   final bool favorite;
 
   DiaryEntry withFavorite(bool value) => DiaryEntry(
-    id: id, tripId: tripId, day: day, title: title, kind: kind,
-    story: story, place: place, rating: rating, favorite: value,
+    id: id,
+    tripId: tripId,
+    day: day,
+    title: title,
+    kind: kind,
+    story: story,
+    place: place,
+    rating: rating,
+    favorite: value,
   );
 
   String? validate() {
@@ -65,7 +73,8 @@ class DiaryEntry {
     if (title.trim().isEmpty || title.length > 120) {
       return 'Informe um título de até 120 caracteres.';
     }
-    if (story.length > 8000 || place.length > 200 ||
+    if (story.length > 8000 ||
+        place.length > 200 ||
         (rating != null && (rating! < 1 || rating! > 5))) {
       return 'Confira relato, local e avaliação.';
     }
@@ -73,21 +82,33 @@ class DiaryEntry {
   }
 
   Map<String, Object?> toJson() => {
-    'id': id, 'tripId': tripId, 'day': day, 'title': title,
-    'kind': kind.name, 'story': story, 'place': place,
-    'rating': rating, 'favorite': favorite,
+    'id': id,
+    'tripId': tripId,
+    'day': day,
+    'title': title,
+    'kind': kind.name,
+    'story': story,
+    'place': place,
+    'rating': rating,
+    'favorite': favorite,
   };
 
   factory DiaryEntry.fromJson(Map<String, dynamic> json) => DiaryEntry(
-    id: json['id'] as String, tripId: json['tripId'] as int,
-    day: json['day'] as String, title: json['title'] as String,
+    id: json['id'] as String,
+    tripId: json['tripId'] as int,
+    day: json['day'] as String,
+    title: json['title'] as String,
     kind: MemoryKind.values.byName(json['kind'] as String),
-    story: json['story'] as String, place: json['place'] as String,
-    rating: json['rating'] as int?, favorite: json['favorite'] as bool,
+    story: json['story'] as String,
+    place: json['place'] as String,
+    rating: json['rating'] as int?,
+    favorite: json['favorite'] as bool,
   );
 
   String shareText() => [
-    title, formatDate(day), kind.label,
+    title,
+    formatDate(day),
+    kind.label,
     if (place.isNotEmpty) place,
     if (rating != null) 'Avaliação: $rating/5',
     if (story.isNotEmpty) story,
@@ -106,21 +127,29 @@ class DiaryPhotoInput {
   final String id;
   final Uint8List bytes;
   final Uint8List thumbnail;
-  bool get valid => validDiaryId(id) && bytes.length >= 4 &&
-      bytes.length <= diaryPhotoLimit && bytes[0] == 255 && bytes[1] == 216 &&
-      bytes[bytes.length - 2] == 255 && bytes.last == 217 &&
-      thumbnail.length >= 8 && thumbnail.length <= diaryThumbnailLimit &&
-      thumbnail[0] == 137 && thumbnail[1] == 80 &&
-      thumbnail[2] == 78 && thumbnail[3] == 71;
+  bool get valid =>
+      validDiaryId(id) &&
+      bytes.length >= 4 &&
+      bytes.length <= diaryPhotoLimit &&
+      bytes[0] == 255 &&
+      bytes[1] == 216 &&
+      bytes[bytes.length - 2] == 255 &&
+      bytes.last == 217 &&
+      thumbnail.length >= 8 &&
+      thumbnail.length <= diaryThumbnailLimit &&
+      thumbnail[0] == 137 &&
+      thumbnail[1] == 80 &&
+      thumbnail[2] == 78 &&
+      thumbnail[3] == 71;
 }
 
 class DiarySummary {
   DiarySummary(List<DiaryEntry> entries, this.photos, this.bytes)
-      : memories = entries.length,
-        favorites = entries.where((e) => e.favorite).length,
-        recordedDays = entries.map((e) => e.day).toSet().length,
-        rated = entries.where((e) => e.rating != null).length,
-        totalRating = entries.fold(0, (sum, e) => sum + (e.rating ?? 0));
+    : memories = entries.length,
+      favorites = entries.where((e) => e.favorite).length,
+      recordedDays = entries.map((e) => e.day).toSet().length,
+      rated = entries.where((e) => e.rating != null).length,
+      totalRating = entries.fold(0, (sum, e) => sum + (e.rating ?? 0));
 
   final int memories;
   final int favorites;
@@ -133,14 +162,23 @@ class DiarySummary {
   double? get average => rated == 0 ? null : totalRating / rated;
 }
 
-List<DiaryEntry> filterDiary(List<DiaryEntry> entries, String query, {
-  bool favorites = false, MemoryKind? kind,
+List<DiaryEntry> filterDiary(
+  List<DiaryEntry> entries,
+  String query, {
+  bool favorites = false,
+  MemoryKind? kind,
 }) {
   final needle = normalizedSearch(query);
-  return entries.where((e) => (!favorites || e.favorite) &&
-    (kind == null || e.kind == kind) &&
-    normalizedSearch('${e.title} ${e.place} ${e.story}').contains(needle)).toList()
-    ..sort((a,b) {
+  return entries
+      .where(
+        (e) =>
+            (!favorites || e.favorite) &&
+            (kind == null || e.kind == kind) &&
+            normalizedSearch('${e.title} ${e.place} ${e.story}')
+                .contains(needle),
+      )
+      .toList()
+    ..sort((a, b) {
       final day = b.day.compareTo(a.day);
       return day == 0 ? b.id.compareTo(a.id) : day;
     });

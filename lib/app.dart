@@ -684,7 +684,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       children: [
                         _Empty(
                           title: 'Diário indisponível',
-                          description: 'Este armazenamento não oferece o diário.',
+                          description:
+                              'Este armazenamento não oferece o diário.',
                         ),
                       ],
                     ),
