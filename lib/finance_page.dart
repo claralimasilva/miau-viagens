@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'finance.dart';
 import 'finance_fx.dart';
 import 'finance_import_page.dart';
@@ -453,7 +455,19 @@ class _FinancePageState extends State<FinancePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(entry.title, style: Theme.of(context).textTheme.titleMedium),
-            for (final detail in details) Text(detail),
+            for (final detail in details.take(3)) Text(detail),
+            if (details.length > 3)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Detalhes do registro'),
+                children: [
+                  for (final detail in details.skip(3))
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(detail),
+                    ),
+                ],
+              ),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: _loading ? null : () => _edit(entry.kind, entry),
@@ -496,9 +510,8 @@ class _FinancePageState extends State<FinancePage> {
               (value) => value,
               (value) => setState(() => _currency = value),
             ),
-            const Text(
-              'Os totais por moeda são independentes; o consolidado usa cotações salvas.',
-            ),
+            const SizedBox(height: 4),
+            const Text('Totais por moeda; conversão pelas cotações salvas.'),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -527,6 +540,7 @@ class _FinancePageState extends State<FinancePage> {
                   onPressed: _loading ? null : _import,
                   child: const Text('Importar extrato OFX / CSV'),
                 ),
+              if (_view == _FinanceView.expense) const SizedBox(height: 8),
               if (kind != null)
                 FilledButton(
                   onPressed: _loading ? null : () => _edit(kind),
@@ -1028,7 +1042,7 @@ class _FinanceEditorState extends State<FinanceEditor> {
                         });
                       }
                     },
-              icon: const Icon(Icons.delete_outline),
+              icon: const MiauGlyph('trash'),
             ),
           ),
         ),
@@ -1133,6 +1147,7 @@ class _FinanceEditorState extends State<FinanceEditor> {
         keyboardType: numeric
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
+        textInputAction: TextInputAction.next,
         decoration: InputDecoration(labelText: label, hintText: hint),
       ),
     );

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'itinerary.dart';
 import 'offline_cities.dart';
 import 'place_bridge.dart';
@@ -353,7 +355,6 @@ class _PlacesPageState extends State<PlacesPage> {
             Text(place.name, style: Theme.of(context).textTheme.titleMedium),
             Text(place.kind.label),
             if (place.address.isNotEmpty) Text(place.address),
-            if (place.point != null) Text(place.point!.display),
             if (place.favorite || place.wished || place.visited)
               Text(
                 [
@@ -383,8 +384,8 @@ class _PlacesPageState extends State<PlacesPage> {
                       ),
               ),
             Wrap(
-              spacing: 4,
-              runSpacing: 4,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 if (place.point?.mapSupported == true)
                   TextButton(
@@ -472,14 +473,14 @@ class _PlacesPageState extends State<PlacesPage> {
           TextField(
             decoration: const InputDecoration(
               labelText: 'Filtrar lugares salvos',
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: MiauGlyph('magnifying-glass'),
             ),
             onChanged: (value) => setState(() => _query = value),
           ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 8,
             children: [
               for (final filter in _PlaceFilter.values)
                 ChoiceChip(
@@ -520,14 +521,19 @@ class _PlacesPageState extends State<PlacesPage> {
           Text(
             '${visible.length} lugar(es) · ${pins.where((p) => p.point.mapSupported).length} com marcador',
           ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => _write(widget.store.clearPlaceSearch),
-            child: const Text('Limpar histórico de buscas em cache'),
-          ),
-          const Text(
-            'Lugares e vínculos ficam offline. O mapa-base depende da conexão e do cache.',
+          ExpansionTile(
+            title: const Text('Opções de busca e mapa'),
+            children: [
+              const Text(
+                'Lugares salvos ficam offline. O mapa-base depende da conexão e do cache.',
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _write(widget.store.clearPlaceSearch),
+                child: const Text('Limpar histórico de buscas em cache'),
+              ),
+            ],
           ),
           if (visible.isEmpty)
             const Padding(
@@ -895,6 +901,7 @@ class _PlaceEditorState extends State<_PlaceEditor> {
       keyboardType: numeric
           ? const TextInputType.numberWithOptions(decimal: true, signed: true)
           : TextInputType.text,
+      textInputAction: TextInputAction.next,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => setState(() => _dirty = true),
     ),

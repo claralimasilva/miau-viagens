@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'packing.dart';
+import 'miau_glyph.dart';
 import 'trips.dart';
 import 'cover_cloud_ui.dart';
 
@@ -67,14 +68,6 @@ class TripSummary extends StatelessWidget {
     required this.trip,
     required this.today,
     required this.onOpen,
-    this.onItinerary,
-    this.onFinance,
-    this.onReservations,
-    this.onPacking,
-    this.onPlaces,
-    this.onTravel,
-    this.onDiary,
-    this.onShareTrip,
     this.packingProgress,
     this.highlight = false,
   });
@@ -82,14 +75,6 @@ class TripSummary extends StatelessWidget {
   final Trip trip;
   final DateTime today;
   final VoidCallback onOpen;
-  final VoidCallback? onItinerary;
-  final VoidCallback? onFinance;
-  final VoidCallback? onReservations;
-  final VoidCallback? onPacking;
-  final VoidCallback? onPlaces;
-  final VoidCallback? onTravel;
-  final VoidCallback? onDiary;
-  final VoidCallback? onShareTrip;
   final PackingProgress? packingProgress;
   final bool highlight;
 
@@ -104,113 +89,227 @@ class TripSummary extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TripCover(style: trip.coverStyle, image: trip.cover),
-            if (trip.coverUnavailable)
-              const Text(
-                'Capa indisponível. Os dados da viagem estão preservados.',
-              ),
+            TripCover(
+              style: trip.coverStyle,
+              image: trip.cover,
+              height: highlight ? 140 : 88,
+            ),
             const SizedBox(height: 12),
             Text(trip.title, style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
             Text('${trip.destination}, ${trip.country}'),
             const SizedBox(height: 8),
-            Text('${trip.kind.label} · ${trip.status.label}'),
-            if (trip.start != null) ...[
-              Text('${formatDate(trip.start)} a ${formatDate(trip.end)}'),
-              if (trip.status.active)
-                Text(
-                  countdown(trip, today),
-                  style: theme.textTheme.titleMedium,
-                ),
-            ] else
-              const Text('Datas a definir'),
+            Text(trip.status.label, style: theme.textTheme.labelLarge),
             Text(
-              trip.companions.isEmpty
-                  ? 'Viagem solo'
-                  : '${trip.companions.length} acompanhante(s)',
+              trip.start == null
+                  ? 'Datas a definir'
+                  : '${formatDate(trip.start)} a ${formatDate(trip.end)}',
             ),
-            if (highlight) ...[
+            if (trip.status.active && trip.start != null)
+              Text(countdown(trip, today), style: theme.textTheme.titleMedium),
+            if (trip.coverUnavailable)
+              const Text('Capa indisponível. Dados preservados.'),
+            if (highlight &&
+                packingProgress != null &&
+                packingProgress!.total > 0) ...[
               const SizedBox(height: 8),
-              if (packingProgress != null && packingProgress!.total > 0) ...[
-                Text(
-                  'Bagagem: ${packingProgress!.packed} de ${packingProgress!.total} unidades guardadas',
-                ),
-                LinearProgressIndicator(value: packingProgress!.fraction),
-              ] else
-                const Text(
-                  'Progresso da bagagem disponível após cadastrar itens.',
-                ),
+              Text(
+                'Bagagem: ${packingProgress!.packed}/${packingProgress!.total} unidades',
+              ),
+              LinearProgressIndicator(value: packingProgress!.fraction),
             ],
             const SizedBox(height: 12),
-            if (onItinerary != null) ...[
-              FilledButton(
-                key: ValueKey('trip-itinerary-${trip.id}'),
-                onPressed: onItinerary,
-                child: const Text('Roteiro e calendário'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (onFinance != null) ...[
-              OutlinedButton(
-                key: ValueKey('trip-finance-${trip.id}'),
-                onPressed: onFinance,
-                child: const Text('Orçamento e despesas'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (onReservations != null) ...[
-              OutlinedButton(
-                key: ValueKey('trip-reservations-${trip.id}'),
-                onPressed: onReservations,
-                child: const Text('Reservas e documentos'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (onPacking != null) ...[
-              OutlinedButton(
-                key: ValueKey('trip-packing-${trip.id}'),
-                onPressed: onPacking,
-                child: const Text('Bagagem e checklist'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (onShareTrip != null) ...[
-              OutlinedButton(
-                onPressed: onShareTrip,
-                child: const Text('Compartilhar viagem'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (onDiary != null) ...[
-              OutlinedButton(
-                key: ValueKey('trip-diary-${trip.id}'),
-                onPressed: onDiary,
-                child: const Text('Diário e memórias'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (onTravel != null) ...[
-              FilledButton(
-                key: ValueKey('trip-travel-${trip.id}'),
-                onPressed: onTravel,
-                child: const Text('Modo viagem'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (onPlaces != null) ...[
-              OutlinedButton(
-                key: ValueKey('trip-places-${trip.id}'),
-                onPressed: onPlaces,
-                child: const Text('Lugares e mapas'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            OutlinedButton(
+            FilledButton(
               key: ValueKey('trip-open-${trip.id}'),
               onPressed: onOpen,
-              child: const Text('Ver / editar viagem'),
+              child: const Text('Abrir viagem'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class TripHubAction {
+  const TripHubAction(this.label, this.icon, this.open);
+  final String label;
+  final String icon;
+  final Future<void> Function(Trip trip) open;
+}
+
+/// Read-only trip overview. Module routes reuse the shell's existing handlers.
+class TripHubPage extends StatefulWidget {
+  const TripHubPage({
+    super.key,
+    required this.trip,
+    required this.latest,
+    required this.edit,
+    required this.actions,
+    this.travel,
+    this.share,
+  });
+
+  final Trip trip;
+  final Trip? Function() latest;
+  final Future<void> Function(Trip trip) edit;
+  final List<TripHubAction> actions;
+  final Future<void> Function(Trip trip)? travel;
+  final Future<void> Function(Trip trip)? share;
+
+  @override
+  State<TripHubPage> createState() => _TripHubPageState();
+}
+
+class _TripHubPageState extends State<TripHubPage> {
+  late Trip _trip = widget.trip;
+  bool _opening = false;
+  bool _deleted = false;
+
+  Future<void> _open(Future<void> Function(Trip) action) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      await action(_trip);
+      if (!mounted) return;
+      final latest = widget.latest();
+      if (latest == null) {
+        setState(() => _deleted = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).pop();
+        });
+      } else {
+        setState(() => _trip = latest);
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final travel = widget.travel;
+    final share = widget.share;
+    return PopScope<void>(
+      canPop: !_opening || _deleted,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Minha viagem'),
+          actions: [
+            IconButton(
+              tooltip: 'Editar viagem',
+              onPressed: _opening ? null : () => _open(widget.edit),
+              icon: const MiauGlyph('pencil-simple'),
+            ),
+            if (share != null)
+              PopupMenuButton<String>(
+                enabled: !_opening,
+                tooltip: 'Mais opções da viagem',
+                onSelected: (_) => _open(share),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'share',
+                    child: Text('Compartilhar viagem'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              TripCover(
+                style: _trip.coverStyle,
+                image: _trip.cover,
+                height: 144,
+              ),
+              const SizedBox(height: 12),
+              Text(_trip.title, style: theme.textTheme.headlineSmall),
+              Text('${_trip.destination}, ${_trip.country}'),
+              const SizedBox(height: 8),
+              Text(_trip.status.label, style: theme.textTheme.labelLarge),
+              if (_trip.start != null) ...[
+                Text('${formatDate(_trip.start)} a ${formatDate(_trip.end)}'),
+                if (_trip.status.active)
+                  Text(
+                    countdown(_trip, DateTime.now()),
+                    style: theme.textTheme.titleLarge,
+                  ),
+              ] else
+                const Text('Datas a definir'),
+              if (_trip.coverUnavailable)
+                const Text('Capa indisponível. Dados preservados.'),
+              const SizedBox(height: 12),
+              if (travel != null && _trip.status == TripStatus.underway) ...[
+                FilledButton(
+                  onPressed: _opening ? null : () => _open(travel),
+                  child: const Text('Modo viagem'),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Text('Organizar viagem', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, box) {
+                  final scale = MediaQuery.textScalerOf(context).scale(14);
+                  final columns = scale > 20
+                      ? 1
+                      : box.maxWidth >= 480
+                      ? 3
+                      : 2;
+                  final width = (box.maxWidth - (columns - 1) * 8) / columns;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final action in widget.actions)
+                        SizedBox(
+                          width: width,
+                          child: OutlinedButton(
+                            onPressed: _opening
+                                ? null
+                                : () => _open(action.open),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 76),
+                              padding: const EdgeInsets.all(12),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                MiauGlyph(action.icon),
+                                const SizedBox(height: 8),
+                                Text(action.label, textAlign: TextAlign.center),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              if (travel != null && _trip.status != TripStatus.underway) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _opening ? null : () => _open(travel),
+                  child: const Text('Modo viagem'),
+                ),
+              ],
+              const SizedBox(height: 12),
+              ExpansionTile(
+                title: const Text('Mais detalhes'),
+                childrenPadding: const EdgeInsets.all(12),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_trip.kind.label),
+                  Text(
+                    _trip.companions.isEmpty ? 'Viagem solo' : 'Acompanhantes',
+                  ),
+                  for (final name in _trip.companions) Text(name),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -224,14 +323,6 @@ class TripsPage extends StatefulWidget {
     required this.today,
     required this.onAdd,
     required this.onOpen,
-    this.onItinerary,
-    this.onFinance,
-    this.onReservations,
-    this.onPacking,
-    this.onPlaces,
-    this.onTravel,
-    this.onDiary,
-    this.onShareTrip,
     this.onCollaboration,
   });
 
@@ -239,14 +330,6 @@ class TripsPage extends StatefulWidget {
   final DateTime today;
   final VoidCallback onAdd;
   final ValueChanged<Trip> onOpen;
-  final ValueChanged<Trip>? onItinerary;
-  final ValueChanged<Trip>? onFinance;
-  final ValueChanged<Trip>? onReservations;
-  final ValueChanged<Trip>? onPacking;
-  final ValueChanged<Trip>? onPlaces;
-  final ValueChanged<Trip>? onTravel;
-  final ValueChanged<Trip>? onDiary;
-  final ValueChanged<Trip>? onShareTrip;
   final VoidCallback? onCollaboration;
 
   @override
@@ -293,11 +376,13 @@ class _TripsPageState extends State<TripsPage> {
                 onPressed: widget.onAdd,
                 child: const Text('Nova viagem'),
               ),
-              if (widget.onCollaboration != null)
+              if (widget.onCollaboration != null) ...[
+                const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: widget.onCollaboration,
                   child: const Text('Viagens compartilhadas'),
                 ),
+              ],
               const SizedBox(height: 12),
               if (widget.trips.isEmpty)
                 const Text(
@@ -315,13 +400,17 @@ class _TripsPageState extends State<TripsPage> {
                   runSpacing: 8,
                   children: [
                     ChoiceChip(
-                      label: const Text('Todas'),
+                      label: Text(
+                        'Todas (${widget.trips.where((t) => normalizedSearch('${t.title} ${t.destination} ${t.country}').contains(query)).length})',
+                      ),
                       selected: _filter == null,
                       onSelected: (_) => setState(() => _filter = null),
                     ),
                     for (final status in TripStatus.values)
                       ChoiceChip(
-                        label: Text(status.label),
+                        label: Text(
+                          '${status.label} (${widget.trips.where((t) => t.status == status && normalizedSearch('${t.title} ${t.destination} ${t.country}').contains(query)).length})',
+                        ),
                         selected: _filter == status,
                         onSelected: (selected) =>
                             setState(() => _filter = selected ? status : null),
@@ -342,30 +431,6 @@ class _TripsPageState extends State<TripsPage> {
             trip: trip,
             today: widget.today,
             onOpen: () => widget.onOpen(trip),
-            onItinerary: widget.onItinerary == null
-                ? null
-                : () => widget.onItinerary!(trip),
-            onFinance: widget.onFinance == null
-                ? null
-                : () => widget.onFinance!(trip),
-            onReservations: widget.onReservations == null
-                ? null
-                : () => widget.onReservations!(trip),
-            onPacking: widget.onPacking == null
-                ? null
-                : () => widget.onPacking!(trip),
-            onPlaces: widget.onPlaces == null
-                ? null
-                : () => widget.onPlaces!(trip),
-            onTravel: widget.onTravel == null
-                ? null
-                : () => widget.onTravel!(trip),
-            onDiary: widget.onDiary == null
-                ? null
-                : () => widget.onDiary!(trip),
-            onShareTrip: widget.onShareTrip == null
-                ? null
-                : () => widget.onShareTrip!(trip),
           ),
         );
       },
@@ -706,7 +771,17 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
       maxLength: limit,
       minLines: multiline ? 2 : 1,
       maxLines: multiline ? 5 : 1,
-      keyboardType: date ? TextInputType.datetime : TextInputType.text,
+      keyboardType: date
+          ? TextInputType.datetime
+          : multiline
+          ? TextInputType.multiline
+          : TextInputType.text,
+      textInputAction: multiline
+          ? TextInputAction.newline
+          : TextInputAction.next,
+      textCapitalization: date
+          ? TextCapitalization.none
+          : TextCapitalization.sentences,
       decoration: InputDecoration(
         labelText: label,
         hintText: date ? 'dd/mm/aaaa' : null,

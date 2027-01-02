@@ -139,15 +139,25 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final mode = find.widgetWithText(ChoiceChip, 'Restaurar');
+      await tester.scrollUntilVisible(mode, 100);
+      await tester.ensureVisible(mode);
+      await tester.pumpAndSettle();
+      await tester.tap(mode.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Preparar backup local'), findsNothing);
       final open = find.text('Escolher arquivo de backup');
       await tester.scrollUntilVisible(open, 150);
       await tester.pumpAndSettle();
       await tester.tap(open);
-      await tester.pumpAndSettle();
+      // The busy indicator remains animated behind the password dialog.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       final password = find.byType(TextField).last;
       await tester.ensureVisible(password);
       await tester.enterText(password, 'senha-fixture-123');
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.widgetWithText(FilledButton, 'Continuar'));
       await tester.pumpAndSettle();
       final summary = find.text('Carimbos do passaporte: 1');

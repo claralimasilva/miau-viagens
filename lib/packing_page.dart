@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'packing.dart';
 import 'packing_drafts.dart';
 import 'trips.dart';
@@ -303,7 +305,7 @@ class _PackingPageState extends State<PackingPage> {
               contentPadding: EdgeInsets.zero,
               title: Text(item.name),
               subtitle: Text(
-                '${travelerLabel(item.traveler)} · ${item.bag.label}${item.bagId == null ? '' : ' · ${_allowances.where((a) => a.id == item.bagId).firstOrNull?.name ?? 'Mala indisponível'}'}\n${item.packed}/${item.quantity} guardado(s)',
+                '${travelerLabel(item.traveler)} · ${item.bag.label}${item.bagId == null ? '' : ' · ${_allowances.where((a) => a.id == item.bagId).firstOrNull?.name ?? 'Mala indisponível'}'}',
               ),
               value: done
                   ? true
@@ -316,8 +318,8 @@ class _PackingPageState extends State<PackingPage> {
                   : (_) => _change(item, done ? 0 : item.quantity),
             ),
             Wrap(
-              spacing: 4,
-              runSpacing: 4,
+              spacing: 8,
+              runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 IconButton(
@@ -325,7 +327,7 @@ class _PackingPageState extends State<PackingPage> {
                   onPressed: _busy || item.packed == 0
                       ? null
                       : () => _change(item, item.packed - 1),
-                  icon: const Icon(Icons.remove_circle_outline),
+                  icon: const MiauGlyph('minus-circle'),
                 ),
                 Text('${item.packed}/${item.quantity}'),
                 IconButton(
@@ -333,7 +335,7 @@ class _PackingPageState extends State<PackingPage> {
                   onPressed: _busy || done
                       ? null
                       : () => _change(item, item.packed + 1),
-                  icon: const Icon(Icons.add_circle_outline),
+                  icon: const MiauGlyph('plus-circle'),
                 ),
                 TextButton(
                   onPressed: _busy ? null : () => _edit(item),
@@ -378,7 +380,7 @@ class _PackingPageState extends State<PackingPage> {
             ),
             Wrap(
               spacing: 8,
-              runSpacing: 4,
+              runSpacing: 8,
               children: [
                 TextButton(
                   onPressed: _busy || _items == null ? null : _suggest,
@@ -415,45 +417,57 @@ class _PackingPageState extends State<PackingPage> {
               if (progress.fraction != null)
                 LinearProgressIndicator(value: progress.fraction),
               const SizedBox(height: 12),
-              _packingSelect<String>(
-                'Viajante',
-                _traveler ?? '',
-                ['', ..._people],
-                (value) => value.isEmpty ? 'Todos' : travelerLabel(value),
-                (value) => setState(() {
-                  _traveler = value.isEmpty ? null : value;
-                  _volumeFilter = null;
-                }),
-              ),
-              _packingSelect<String>(
-                'Bagagem',
-                _bag?.name ?? '',
-                ['', ...BagKind.values.map((b) => b.name)],
-                (value) => value.isEmpty
-                    ? 'Todas'
-                    : BagKind.values.byName(value).label,
-                (value) => setState(() {
-                  _bag = value.isEmpty ? null : BagKind.values.byName(value);
-                  _volumeFilter = null;
-                }),
-              ),
-              if (_filteredVolumes.isNotEmpty)
-                _packingSelect<String>(
-                  'Mala individual',
-                  _volumeFilter ?? 'all',
-                  ['all', '', ..._filteredVolumes.map((a) => a.id!)],
-                  (v) => v == 'all'
-                      ? 'Todas'
-                      : v.isEmpty
-                      ? 'Sem mala individual'
-                      : _filteredVolumes.singleWhere((a) => a.id == v).name,
-                  (v) => setState(() => _volumeFilter = v == 'all' ? null : v),
+              ExpansionTile(
+                key: const PageStorageKey('packing-filters'),
+                title: const Text('Filtros da bagagem'),
+                subtitle: Text(
+                  '${visible.length} item(ns) · ${_pendingOnly ? 'Pendentes' : 'Todos'}',
                 ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Só itens pendentes'),
-                value: _pendingOnly,
-                onChanged: (value) => setState(() => _pendingOnly = value),
+                children: [
+                  _packingSelect<String>(
+                    'Viajante',
+                    _traveler ?? '',
+                    ['', ..._people],
+                    (value) => value.isEmpty ? 'Todos' : travelerLabel(value),
+                    (value) => setState(() {
+                      _traveler = value.isEmpty ? null : value;
+                      _volumeFilter = null;
+                    }),
+                  ),
+                  _packingSelect<String>(
+                    'Bagagem',
+                    _bag?.name ?? '',
+                    ['', ...BagKind.values.map((b) => b.name)],
+                    (value) => value.isEmpty
+                        ? 'Todas'
+                        : BagKind.values.byName(value).label,
+                    (value) => setState(() {
+                      _bag = value.isEmpty
+                          ? null
+                          : BagKind.values.byName(value);
+                      _volumeFilter = null;
+                    }),
+                  ),
+                  if (_filteredVolumes.isNotEmpty)
+                    _packingSelect<String>(
+                      'Mala individual',
+                      _volumeFilter ?? 'all',
+                      ['all', '', ..._filteredVolumes.map((a) => a.id!)],
+                      (v) => v == 'all'
+                          ? 'Todas'
+                          : v.isEmpty
+                          ? 'Sem mala individual'
+                          : _filteredVolumes.singleWhere((a) => a.id == v).name,
+                      (v) =>
+                          setState(() => _volumeFilter = v == 'all' ? null : v),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Só itens pendentes'),
+                    value: _pendingOnly,
+                    onChanged: (value) => setState(() => _pendingOnly = value),
+                  ),
+                ],
               ),
               if (visible.isEmpty) const Text('Nenhum item neste filtro.'),
               for (final category in PackingCategory.values)
@@ -773,6 +787,7 @@ class _PackingEditorState extends State<_PackingEditor>
       enabled: !_busy,
       maxLength: limit,
       keyboardType: number ? TextInputType.number : TextInputType.text,
+      textInputAction: TextInputAction.next,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => setState(draftChanged),
     ),

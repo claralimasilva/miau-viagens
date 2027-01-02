@@ -1583,75 +1583,77 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                     ),
                 ],
                 const SizedBox(height: 16),
-                Text(
-                  'Participantes',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const Text('Proprietário · controle de acesso'),
-                for (final member in remote.members)
-                  Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ListTile(
-                          title: Text(member['name'] as String),
-                          subtitle: Text(_role(member['role'] as String)),
+                ExpansionTile(
+                  key: const PageStorageKey('shared-participants'),
+                  title: const Text('Participantes e permissões'),
+                  children: [
+                    const Text('Proprietário · controle de acesso'),
+                    for (final member in remote.members)
+                      Card(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ListTile(
+                              title: Text(member['name'] as String),
+                              subtitle: Text(_role(member['role'] as String)),
+                            ),
+                            if (_online && remote.group.isOwner)
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _admin(
+                                        'revoke',
+                                        'Revogar participante?',
+                                        user: member['id'] as String,
+                                      ),
+                                child: const Text('Revogar acesso'),
+                              ),
+                          ],
                         ),
-                        if (_online && remote.group.isOwner)
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _admin(
-                                    'revoke',
-                                    'Revogar participante?',
-                                    user: member['id'] as String,
-                                  ),
-                            child: const Text('Revogar acesso'),
-                          ),
-                      ],
-                    ),
-                  ),
-                if (_online) ...[
-                  if (remote.group.isOwner) ...[
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _invite('editor'),
-                      child: const Text('Convidar editor'),
-                    ),
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _invite('viewer'),
-                      child: const Text('Convidar leitor'),
-                    ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _admin(
-                              'cancel_invites',
-                              'Cancelar todos os convites?',
-                            ),
-                      child: const Text('Cancelar convites ativos'),
-                    ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _admin(
-                              'delete',
-                              'Excluir espaço para todos?',
-                              exit: true,
-                            ),
-                      child: const Text('Excluir espaço compartilhado'),
-                    ),
-                  ] else
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _admin(
-                              'leave',
-                              'Sair deste espaço?',
-                              exit: true,
-                            ),
-                      child: const Text('Sair da viagem compartilhada'),
-                    ),
-                ],
+                      ),
+                    if (_online) ...[
+                      if (remote.group.isOwner) ...[
+                        OutlinedButton(
+                          onPressed: _busy ? null : () => _invite('editor'),
+                          child: const Text('Convidar editor'),
+                        ),
+                        OutlinedButton(
+                          onPressed: _busy ? null : () => _invite('viewer'),
+                          child: const Text('Convidar leitor'),
+                        ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _admin(
+                                  'cancel_invites',
+                                  'Cancelar todos os convites?',
+                                ),
+                          child: const Text('Cancelar convites ativos'),
+                        ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _admin(
+                                  'delete',
+                                  'Excluir espaço para todos?',
+                                  exit: true,
+                                ),
+                          child: const Text('Excluir espaço compartilhado'),
+                        ),
+                      ] else
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _admin(
+                                  'leave',
+                                  'Sair deste espaço?',
+                                  exit: true,
+                                ),
+                          child: const Text('Sair da viagem compartilhada'),
+                        ),
+                    ],
+                  ],
+                ),
               ],
             ],
           ],

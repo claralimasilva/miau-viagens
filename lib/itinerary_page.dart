@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'itinerary.dart';
 import 'calendar_sync.dart';
 import 'linked_reminders.dart';
@@ -389,9 +391,13 @@ class _ItineraryPageState extends State<ItineraryPage>
                         if (ready) ...[
                           ReorderableDragStartListener(
                             index: index,
-                            child: const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: Text('Arrastar'),
+                            child: const Tooltip(
+                              message: 'Arrastar para reordenar',
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: MiauGlyph('dots-six-vertical'),
+                              ),
                             ),
                           ),
                           TextButton(
@@ -637,7 +643,14 @@ class _ActivityEditorState extends State<ActivityEditor> {
       onChanged: (_) => setState(() => _dirty = true),
       maxLength: limit,
       maxLines: multiline ? 4 : 1,
-      keyboardType: numeric ? TextInputType.number : TextInputType.text,
+      keyboardType: multiline
+          ? TextInputType.multiline
+          : numeric
+          ? TextInputType.number
+          : TextInputType.text,
+      textInputAction: multiline
+          ? TextInputAction.newline
+          : TextInputAction.next,
       decoration: InputDecoration(labelText: label, hintText: hint),
     ),
   );

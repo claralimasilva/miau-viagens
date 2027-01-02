@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'diary.dart';
 import 'diary_drafts.dart';
 import 'diary_bridge.dart';
@@ -244,9 +246,7 @@ class _DiaryPageState extends State<DiaryPage> {
                     ? 'Remover favorito'
                     : 'Favoritar memória',
                 onPressed: _busy ? null : () => _favorite(entry),
-                icon: Icon(
-                  entry.favorite ? Icons.favorite : Icons.favorite_border,
-                ),
+                icon: MiauGlyph(entry.favorite ? 'heart-fill' : 'heart'),
               ),
             ],
           ),
@@ -311,7 +311,7 @@ class _DiaryPageState extends State<DiaryPage> {
               TextField(
                 decoration: const InputDecoration(
                   labelText: 'Buscar no diário',
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: MiauGlyph('magnifying-glass'),
                 ),
                 onChanged: (value) => setState(() {
                   _query = value;
@@ -783,6 +783,11 @@ class _DiaryEditorState extends State<_DiaryEditor>
       enabled: !_busy,
       maxLength: max,
       maxLines: lines,
+      keyboardType: lines > 1 ? TextInputType.multiline : TextInputType.text,
+      textInputAction: lines > 1
+          ? TextInputAction.newline
+          : TextInputAction.next,
+      textCapitalization: TextCapitalization.sentences,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => _changed(),
     ),
@@ -869,7 +874,7 @@ class _DiaryEditorState extends State<_DiaryEditor>
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               Wrap(
-                spacing: 4,
+                spacing: 8,
                 children: [
                   for (var i = 1; i <= 5; i++)
                     IconButton(
@@ -880,8 +885,8 @@ class _DiaryEditorState extends State<_DiaryEditor>
                               setState(() => _rating = i);
                               _changed();
                             },
-                      icon: Icon(
-                        i <= (_rating ?? 0) ? Icons.star : Icons.star_border,
+                      icon: MiauGlyph(
+                        i <= (_rating ?? 0) ? 'star-fill' : 'star',
                       ),
                     ),
                 ],
@@ -1248,45 +1253,74 @@ class _DiaryDetailState extends State<_DiaryDetail> {
             ],
             if (_photos?.isEmpty == true)
               const Text('Nenhuma foto nesta memória.'),
-            for (final photo in _photos ?? <DiaryPhoto>[])
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+            LayoutBuilder(
+              builder: (context, box) {
+                final columns = MediaQuery.textScalerOf(context).scale(14) > 20
+                    ? 1
+                    : box.maxWidth >= 500
+                    ? 3
+                    : 2;
+                final width = (box.maxWidth - (columns - 1) * 8) / columns;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final photo in _photos ?? <DiaryPhoto>[])
                       SizedBox(
-                        height: 180,
-                        child: Image.memory(
-                          photo.thumbnail,
-                          fit: BoxFit.contain,
-                          semanticLabel: 'Miniatura da foto da memória',
-                          errorBuilder: (_, _, _) => const Center(
-                            child: Text('Miniatura indisponível'),
+                        key: ValueKey(photo.id),
+                        width: width,
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            children: [
+                              Semantics(
+                                button: true,
+                                label: 'Ampliar fotografia',
+                                child: InkWell(
+                                  onTap: _busy ? null : () => _view(photo),
+                                  child: SizedBox(
+                                    height: 144,
+                                    width: double.infinity,
+                                    child: Image.memory(
+                                      photo.thumbnail,
+                                      fit: BoxFit.contain,
+                                      excludeFromSemantics: true,
+                                      errorBuilder: (_, _, _) => const Center(
+                                        child: Text('Miniatura indisponível'),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              PopupMenuButton<String>(
+                                enabled: !_busy,
+                                tooltip: 'Opções da fotografia',
+                                onSelected: (value) {
+                                  if (value == 'share') {
+                                    _share(photo);
+                                  } else {
+                                    _removePhoto(photo);
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'share',
+                                    child: Text('Compartilhar foto'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('Excluir foto'),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          TextButton(
-                            onPressed: _busy ? null : () => _view(photo),
-                            child: const Text('Ampliar'),
-                          ),
-                          TextButton(
-                            onPressed: _busy ? null : () => _share(photo),
-                            child: const Text('Compartilhar foto'),
-                          ),
-                          TextButton(
-                            onPressed: _busy ? null : () => _removePhoto(photo),
-                            child: const Text('Excluir foto'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+                  ],
+                );
+              },
+            ),
             TextButton(
               onPressed: _busy ? null : _delete,
               child: const Text('Excluir memória'),
