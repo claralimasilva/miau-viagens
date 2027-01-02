@@ -73,6 +73,7 @@ class TripSummary extends StatelessWidget {
     this.onPacking,
     this.onPlaces,
     this.onTravel,
+    this.onDiary,
     this.packingProgress,
     this.highlight = false,
   });
@@ -86,6 +87,7 @@ class TripSummary extends StatelessWidget {
   final VoidCallback? onPacking;
   final VoidCallback? onPlaces;
   final VoidCallback? onTravel;
+  final VoidCallback? onDiary;
   final PackingProgress? packingProgress;
   final bool highlight;
 
@@ -166,6 +168,14 @@ class TripSummary extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            if (onDiary != null) ...[
+              OutlinedButton(
+                key: ValueKey('trip-diary-${trip.id}'),
+                onPressed: onDiary,
+                child: const Text('Diário e memórias'),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (onTravel != null) ...[
               FilledButton(
                 key: ValueKey('trip-travel-${trip.id}'),
@@ -207,6 +217,7 @@ class TripsPage extends StatefulWidget {
     this.onPacking,
     this.onPlaces,
     this.onTravel,
+    this.onDiary,
   });
 
   final List<Trip> trips;
@@ -219,6 +230,7 @@ class TripsPage extends StatefulWidget {
   final ValueChanged<Trip>? onPacking;
   final ValueChanged<Trip>? onPlaces;
   final ValueChanged<Trip>? onTravel;
+  final ValueChanged<Trip>? onDiary;
 
   @override
   State<TripsPage> createState() => _TripsPageState();
@@ -309,6 +321,9 @@ class _TripsPageState extends State<TripsPage> {
               onTravel: widget.onTravel == null
                   ? null
                   : () => widget.onTravel!(trip),
+              onDiary: widget.onDiary == null
+                  ? null
+                  : () => widget.onDiary!(trip),
             ),
             const SizedBox(height: 12),
           ],
@@ -608,7 +623,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
     _confirming = true;
     final confirm = await _confirm(
       'Excluir viagem?',
-      'A viagem, sua capa, roteiro, finanças, documentos e bagagem serão removidos. Os lugares salvos permanecem em Explorar.',
+      'A viagem, capa, roteiro, finanças, documentos, bagagem, diário e fotos serão removidos. Os lugares salvos permanecem em Explorar.',
       'Excluir',
     );
     _confirming = false;

@@ -35,4 +35,4 @@ O = obrigatório no batch indicado; C = condicional ao gatilho indicado (não si
 | Backlog | C Avançado | Gmail (escopo mínimo e revisão), OCR (preferir local), preço/comparação/IA/otimização geográfica (fontes/licença/custo/privacidade), conversor, PDF, link público com expiração/revogação, retrospectiva Patinhas do Ano: avaliar viabilidade antes de aceitar implementação; sem scraping frágil ou compra automática. |
 
 ## Gates e estado
-Cada item requer teste ou evidência identificada no PR, dependência técnica/autorização e pendência física explícita. Os critérios não constituem implementação. Nesta entrega Batch 8 em revisão; CI e Android físico pendentes. Batch 7 mesclado e publicado 0.7.33. Não mesclar/publicar sem Clara.
+Cada item requer teste ou evidência identificada no PR, dependência técnica/autorização e pendência física explícita. Os critérios não constituem implementação. Nesta entrega Batch 9 em revisão; CI e Android físico pendentes. Batch 8 mesclado. Não mesclar/publicar sem Clara.

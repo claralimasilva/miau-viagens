@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'diary.dart';
+import 'diary_page.dart';
 import 'finance.dart';
 import 'finance_page.dart';
 import 'itinerary.dart';
@@ -349,6 +351,19 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _diary() async {
+    final store = _store;
+    if (_routeOpen || store is! DiaryStore) return;
+    _routeOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => DiaryPage(trip: widget.trip, store: store)),
+      );
+    } finally {
+      _routeOpen = false;
+    }
+  }
+
   Future<void> _finance() async {
     final store = _store;
     if (_routeOpen || store is! FinanceStore) return;
@@ -691,6 +706,11 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
                       ? null
                       : () => _openCategory(ReminderCategory.packing),
                   child: const Text('Bagagem e checklist'),
+                ),
+              if (store is DiaryStore)
+                OutlinedButton(
+                  onPressed: _busy ? null : _diary,
+                  child: const Text('Registrar memória'),
                 ),
               _heading('Despesas recentes'),
               if (_expenses.isEmpty)

@@ -1,4 +1,8 @@
 # Histórico
+## 0.9.0 — Batch 9 (proposto)
+- Diário local por viagem: relatos, fotos reduzidas, avaliações, favoritos, filtros e retrospectivas reais.
+- Compartilhamento explícito de relato, foto selecionada ou resumo; migração SQLite v11 e limites cumulativos.
+
 ## 0.8.0 — Batch 8 (proposto)
 - Modo viagem com agenda local por fuso, próxima atividade, acesso protegido a reservas/documentos, bagagem e despesas recentes.
 - Lembretes locais Android vinculáveis a compromissos do roteiro, reservas e validade de documentos; reagendamento quando a fonte muda, recuperação persistente e opção de alarmes mais pontuais com acesso explícito do Android.
