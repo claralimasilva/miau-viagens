@@ -103,6 +103,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var covers: CoverPicker? = null
+    private var portableBackup: PortableBackupBridge? = null
     private var diaryPhotos: DiaryPhotoPicker? = null
     private var diaryPdf: DiaryPdf? = null
     private var statements: StatementPicker? = null
@@ -133,6 +134,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        portableBackup = PortableBackupBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         diaryPhotos = DiaryPhotoPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         statements = StatementPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -168,6 +170,7 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
     override fun onDestroy() {
+        portableBackup?.destroy()
         collaborationBackground?.destroy()
         collaborationCipher?.destroy()
         diaryCipher?.destroy()
@@ -184,6 +187,7 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (portableBackup?.onActivityResult(requestCode, resultCode, data) == true) return
         if (vault?.onActivityResult(requestCode, resultCode, data) == true) return
         if (statements?.onActivityResult(requestCode, resultCode, data) == true) return
         if (diaryPhotos?.onActivityResult(requestCode, resultCode, data) == true) return
@@ -217,6 +221,9 @@ drawable_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(root / "android-overlay/collaboration/ic_viagens_collab.xml", drawable_dir / "ic_viagens_collab.xml")
 test_dir = app / "src/test/java/br/com/miau/viagens"
 test_dir.mkdir(parents=True, exist_ok=True)
+for name in ("PortableBackupBridge.java", "PortableBackupCipher.java"):
+    shutil.copy2(root / "android-overlay/backup" / name, java_dir / name)
+shutil.copy2(root / "android-overlay/backup-tests/PortableBackupCipherTest.java", test_dir / "PortableBackupCipherTest.java")
 shutil.copy2(root / "android-overlay/collaboration-tests/CollaborationEnvelopeTest.java", test_dir / "CollaborationEnvelopeTest.java")
 for name in ("DiaryEnvelopeTest.java", "DiaryPhotoPolicyTest.java"):
     shutil.copy2(root / "android-overlay/diary-tests" / name, test_dir / name)
