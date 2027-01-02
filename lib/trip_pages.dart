@@ -339,7 +339,6 @@ class _TripsPageState extends State<TripsPage> {
       key: ValueKey(trip.id),
       padding: const EdgeInsets.only(bottom: 12),
       child: TripSummary(
-              key: ValueKey(trip.id),
               trip: trip,
               today: widget.today,
               onOpen: () => widget.onOpen(trip),

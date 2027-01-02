@@ -85,8 +85,8 @@ tree = ET.fromstring(text)
 app_node = tree.find('application')
 assert app_node is not None
 # Sensitive local records never participate in automatic OS backup/transfer.
-text = re.sub(r'\s+android:(allowBackup|fullBackupContent|dataExtractionRules)="[^"]*"', '', text)
-text = text.replace('<application', '<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/viagens_data_extraction"', 1)
+text = re.sub(r'\s+android:(allowBackup|fullBackupContent|dataExtractionRules|usesCleartextTraffic)="[^"]*"', '', text)
+text = text.replace('<application', '<application android:usesCleartextTraffic="false" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/viagens_data_extraction"', 1)
 ET.fromstring(text)
 manifest.write_text(text)
 

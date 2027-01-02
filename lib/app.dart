@@ -184,6 +184,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   final _passportWidget = const PassportWidgetBridge();
   bool _pendingPassportTap = false;
   bool _publishingPassport = false;
+  bool _passportRefreshPending = false;
   int _placesRevision = 0;
   int? _packingSummaryId;
   PackingProgress? _packingSummary;
@@ -633,8 +634,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
   Future<void> _refreshPassportWidget() async {
     final Object store = widget.trips;
-    if (store is! PassportStore || _publishingPassport) return;
+    if (!mounted || store is! PassportStore) return;
+    if (_publishingPassport) {
+      _passportRefreshPending = true;
+      return;
+    }
     _publishingPassport = true;
+    _passportRefreshPending = false;
     try {
       if (await _passportWidget.enabled()) {
         final visits = await store.listPassportVisits();
@@ -644,6 +650,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       // Widgets are optional and must not block the travel app.
     } finally {
       _publishingPassport = false;
+      if (mounted && _passportRefreshPending) {
+        unawaited(_refreshPassportWidget());
+      }
     }
   }
 

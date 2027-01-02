@@ -91,7 +91,8 @@ class _BootstrapState extends State<Bootstrap> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: snapshot.hasError
-                      ? Column(
+                      ? SingleChildScrollView(
+                          child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             const Text(
@@ -107,6 +108,7 @@ class _BootstrapState extends State<Bootstrap> {
                               child: const Text('Tentar novamente'),
                             ),
                           ],
+                        ),
                         )
                       : const CircularProgressIndicator(
                           semanticsLabel: 'Abrindo dados locais',
