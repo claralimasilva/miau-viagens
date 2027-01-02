@@ -44,6 +44,10 @@ provider = """
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <receiver android:name=".PassportWidget" android:exported="false" android:label="Miau Viagens — Passaporte">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/passport_widget_info" />
+        </receiver>
         <receiver android:name=".TravelReminder" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -105,6 +109,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var covers: CoverPicker? = null
+    private var passportWidget: PassportWidgetBridge? = null
     private var portableBackup: PortableBackupBridge? = null
     private var diaryPhotos: DiaryPhotoPicker? = null
     private var diaryPdf: DiaryPdf? = null
@@ -130,6 +135,7 @@ class MainActivity : FlutterActivity() {
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        passportWidget?.capture(intent)
         travel?.capture(intent)
         captureCallback(intent)
     }
@@ -137,6 +143,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        passportWidget = PassportWidgetBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         portableBackup = PortableBackupBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         diaryPhotos = DiaryPhotoPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         statements = StatementPicker(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -241,6 +248,13 @@ for test_name in ("OfflineMapBudgetTest.java", "PlacesRouteDataTest.java"):
 shutil.copy2(root / "android-overlay/travel-tests/TravelBridgeTest.java", test_dir / "TravelBridgeTest.java")
 xml_dir = main / "res/xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
+layout_dir = main / "res/layout"
+layout_dir.mkdir(parents=True, exist_ok=True)
+for name in ("PassportWidget.java", "PassportWidgetBridge.java"):
+    shutil.copy2(root / "android-overlay/passport" / name, java_dir / name)
+shutil.copy2(root / "android-overlay/passport/passport_widget.xml", layout_dir / "passport_widget.xml")
+shutil.copy2(root / "android-overlay/passport/passport_widget_background.xml", drawable_dir / "passport_widget_background.xml")
+shutil.copy2(root / "android-overlay/passport/passport_widget_info.xml", xml_dir / "passport_widget_info.xml")
 shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_paths.xml")
 shutil.copy2(root / "android-overlay/vault/viagens_data_extraction.xml", xml_dir / "viagens_data_extraction.xml")
 
