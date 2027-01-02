@@ -389,9 +389,9 @@ class _ItineraryPageState extends State<ItineraryPage>
                         if (ready) ...[
                           ReorderableDragStartListener(
                             index: index,
-                            child: const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: Text('Arrastar'),
+                            child: const Tooltip(
+                              message: 'Arrastar para reordenar',
+                              child: SizedBox(width: 48, height: 48, child: Icon(Icons.drag_handle)),
                             ),
                           ),
                           TextButton(

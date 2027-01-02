@@ -303,7 +303,7 @@ class _PackingPageState extends State<PackingPage> {
               contentPadding: EdgeInsets.zero,
               title: Text(item.name),
               subtitle: Text(
-                '${travelerLabel(item.traveler)} · ${item.bag.label}${item.bagId == null ? '' : ' · ${_allowances.where((a) => a.id == item.bagId).firstOrNull?.name ?? 'Mala indisponível'}'}\n${item.packed}/${item.quantity} guardado(s)',
+                '${travelerLabel(item.traveler)} · ${item.bag.label}${item.bagId == null ? '' : ' · ${_allowances.where((a) => a.id == item.bagId).firstOrNull?.name ?? 'Mala indisponível'}'}',
               ),
               value: done
                   ? true
@@ -316,8 +316,8 @@ class _PackingPageState extends State<PackingPage> {
                   : (_) => _change(item, done ? 0 : item.quantity),
             ),
             Wrap(
-              spacing: 4,
-              runSpacing: 4,
+              spacing: 8,
+              runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 IconButton(
@@ -378,7 +378,7 @@ class _PackingPageState extends State<PackingPage> {
             ),
             Wrap(
               spacing: 8,
-              runSpacing: 4,
+              runSpacing: 8,
               children: [
                 TextButton(
                   onPressed: _busy || _items == null ? null : _suggest,

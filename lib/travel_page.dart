@@ -655,10 +655,10 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
                   ? 'Defina o fuso da viagem para calcular o dia local.'
                   : 'Fuso da viagem: $_zone',
             ),
-            TextButton(
-              onPressed: _busy ? null : _setZone,
-              child: const Text('Configurar fuso'),
-            ),
+            if (_zone == null)
+              TextButton(onPressed: _busy ? null : _setZone, child: const Text('Configurar fuso')),
+            if (_zone != null)
+              Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _busy ? null : _setZone, child: const Text('Alterar fuso'))),
             if (_busy) const LinearProgressIndicator(),
             if (_error != null) ...[
               Text(_error!),
@@ -714,6 +714,8 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
                   onPressed: _busy ? null : _diary,
                   child: const Text('Registrar memória'),
                 ),
+              _heading('Previsão do tempo'),
+              _forecast(),
               _heading('Despesas recentes'),
               if (_expenses.isEmpty)
                 const Text('Nenhuma despesa contratada cadastrada.'),
@@ -808,8 +810,6 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-              _heading('Previsão do tempo'),
-              _forecast(),
             ],
           ],
         ),

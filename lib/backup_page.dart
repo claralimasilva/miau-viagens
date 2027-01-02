@@ -377,7 +377,11 @@ class _BackupPageState extends State<BackupPage> {
             if (_busy) const LinearProgressIndicator(),
             if (_message != null)
               Semantics(liveRegion: true, child: Text(_message!)),
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: _busy ? null : () => _import(), child: const Text('Restaurar arquivo existente')),
+            const SizedBox(height: 12),
             Text('Exportar', style: Theme.of(context).textTheme.titleLarge),
+            Text('${_selected.length} viagem(ns) selecionada(s)'),
             if (widget.trips.isEmpty) const Text('Nenhuma viagem cadastrada.'),
             for (final trip in widget.trips.where((t) => t.id != null))
               CheckboxListTile(

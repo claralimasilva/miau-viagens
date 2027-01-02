@@ -496,9 +496,8 @@ class _FinancePageState extends State<FinancePage> {
               (value) => value,
               (value) => setState(() => _currency = value),
             ),
-            const Text(
-              'Os totais por moeda são independentes; o consolidado usa cotações salvas.',
-            ),
+            const SizedBox(height: 4),
+            const Text('Totais por moeda; conversão pelas cotações salvas.'),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -527,6 +526,7 @@ class _FinancePageState extends State<FinancePage> {
                   onPressed: _loading ? null : _import,
                   child: const Text('Importar extrato OFX / CSV'),
                 ),
+              if (_view == _FinanceView.expense) const SizedBox(height: 8),
               if (kind != null)
                 FilledButton(
                   onPressed: _loading ? null : () => _edit(kind),

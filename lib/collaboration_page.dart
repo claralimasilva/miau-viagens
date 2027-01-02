@@ -1583,10 +1583,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                     ),
                 ],
                 const SizedBox(height: 16),
-                Text(
-                  'Participantes',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+                ExpansionTile(
+                  key: const PageStorageKey('shared-participants'),
+                  title: const Text('Participantes e permissões'),
+                  children: [
                 const Text('Proprietário · controle de acesso'),
                 for (final member in remote.members)
                   Card(
@@ -1652,6 +1652,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                       child: const Text('Sair da viagem compartilhada'),
                     ),
                 ],
+                  ],
+                ),
               ],
             ],
           ],
