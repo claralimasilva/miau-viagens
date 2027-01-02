@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miau_viagens/itinerary.dart';
@@ -97,6 +98,16 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      // The precision card has its own native channel, separate from the injected alarm bridge.
+      const channel = MethodChannel('br.com.miau.viagens/travel');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'precision') {
+          return {'requested': false, 'available': false, 'mode': 'inexact'};
+        }
+        throw StateError('Unexpected native method: ${call.method}');
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final store = TravelTestStore();
       final bridge = TravelTestBridge();
       const current = Trip(

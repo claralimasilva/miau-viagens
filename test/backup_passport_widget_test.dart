@@ -139,7 +139,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Restaurar'));
+      final mode = find.widgetWithText(ChoiceChip, 'Restaurar');
+      await tester.scrollUntilVisible(mode, 100);
+      await tester.ensureVisible(mode);
+      await tester.pumpAndSettle();
+      await tester.tap(mode.hitTestable());
       await tester.pumpAndSettle();
       expect(find.text('Preparar backup local'), findsNothing);
       final open = find.text('Escolher arquivo de backup');

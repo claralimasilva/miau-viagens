@@ -372,9 +372,6 @@ class _BackupPageState extends State<BackupPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'Exporte viagens selecionadas em um arquivo cifrado por senha, sem depender de conta. Guarde a senha: não há recuperação.',
-            ),
             if (_busy) const LinearProgressIndicator(),
             if (_message != null)
               Semantics(liveRegion: true, child: Text(_message!)),
@@ -389,6 +386,9 @@ class _BackupPageState extends State<BackupPage> {
             ),
             const SizedBox(height: 12),
             if (!_restoreView) ...[
+            const Text(
+              'Exporte viagens selecionadas em um arquivo cifrado por senha, sem depender de conta. Guarde a senha: não há recuperação.',
+            ),
             Text('${_selected.length} viagem(ns) selecionada(s)'),
             if (widget.trips.isEmpty) const Text('Nenhuma viagem cadastrada.'),
             for (final trip in widget.trips.where((t) => t.id != null))

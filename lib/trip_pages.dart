@@ -771,7 +771,11 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
       maxLength: limit,
       minLines: multiline ? 2 : 1,
       maxLines: multiline ? 5 : 1,
-      keyboardType: date ? TextInputType.datetime : TextInputType.text,
+      keyboardType: date
+          ? TextInputType.datetime
+          : multiline
+          ? TextInputType.multiline
+          : TextInputType.text,
       textInputAction: multiline ? TextInputAction.newline : TextInputAction.next,
       textCapitalization: date ? TextCapitalization.none : TextCapitalization.sentences,
       decoration: InputDecoration(
