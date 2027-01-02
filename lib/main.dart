@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'preferences.dart';
+import 'travel_bridge.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +33,7 @@ class _BootstrapState extends State<Bootstrap> {
         File(path.join(directory.path, 'miau_viagens.sqlite')),
       ),
       coverDirectory: Directory(path.join(directory.path, 'trip-covers')),
+      reminderResolver: const TravelBridge().resolve,
     );
     try {
       final preferences = await database.load();

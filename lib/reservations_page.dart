@@ -5,9 +5,14 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:crypto/crypto.dart';
 
 import 'reservations.dart';
+import 'linked_reminders.dart';
 import 'trips.dart';
+import 'travel_bridge.dart';
+import 'travel_mode.dart';
+import 'travel_reminder_page.dart';
 import 'vault_bridge.dart';
 
 class ReservationsPage extends StatefulWidget {
@@ -16,11 +21,15 @@ class ReservationsPage extends StatefulWidget {
     required this.trip,
     required this.store,
     this.bridge = const AndroidVaultBridge(),
+    this.travelDay,
+    this.travelZone,
   });
 
   final Trip trip;
   final ReservationStore store;
   final VaultBridge bridge;
+  final String? travelDay;
+  final String? travelZone;
 
   @override
   State<ReservationsPage> createState() => _ReservationsPageState();
@@ -39,6 +48,7 @@ class _ReservationsPageState extends State<ReservationsPage>
   Timer? _timer;
   String? _error;
   List<Reservation> _records = [];
+  Map<String, String> _recordDigests = {};
   ReservationKind? _filter;
   String? _selectedId;
   Reservation? _editRecord;
@@ -98,6 +108,7 @@ class _ReservationsPageState extends State<ReservationsPage>
     _timer?.cancel();
     _unlocked = false;
     _records = [];
+    _recordDigests = {};
     _selectedId = null;
     _editRecord = null;
     _editing = false;
@@ -139,6 +150,7 @@ class _ReservationsPageState extends State<ReservationsPage>
     _timer?.cancel();
     _disposeImage();
     _records = [];
+    _recordDigests = {};
     _editRecord = null;
     unawaited(_endProtection());
     super.dispose();
@@ -214,6 +226,10 @@ class _ReservationsPageState extends State<ReservationsPage>
       );
       setState(() {
         _records = records;
+        _recordDigests = {
+          for (final item in encrypted)
+            item.id: sha256.convert(item.bytes).toString(),
+        };
         _usage = usage;
         _unlocked = true;
       });
@@ -287,11 +303,47 @@ class _ReservationsPageState extends State<ReservationsPage>
         plain,
       );
       if (!mounted || token != _epoch) return;
-      await widget.store.saveReservation(
-        _tripId,
-        VaultEnvelope(record.id, envelope),
-        editing: editing,
-      );
+      final Object store = widget.store;
+      final protected = VaultEnvelope(record.id, envelope);
+      if (store is LinkedReminderStore) {
+        final timing = ProtectedReminderTiming(
+          record.id,
+          record.start,
+          record.expiry,
+          record.status == ReservationStatus.cancelled,
+        );
+        Future<void> commit() async {
+          if (!mounted || token != _epoch) throw StateError('Cofre expirado');
+          await store.saveProtectedReservation(
+            _tripId,
+            protected,
+            timing,
+            editing: editing,
+          );
+        }
+
+        final old = _editRecord;
+        if (old != null &&
+            (old.start != record.start ||
+                old.expiry != record.expiry ||
+                old.status != record.status)) {
+          await LinkedReminderCoordinator(store, const TravelBridge()).change(
+            _tripId,
+            (link) =>
+                link.category != ReminderCategory.itinerary &&
+                link.sourceId == record.id,
+            commit,
+          );
+        } else {
+          await commit();
+        }
+      } else {
+        await widget.store.saveReservation(
+          _tripId,
+          protected,
+          editing: editing,
+        );
+      }
       if (!mounted || token != _epoch) return;
       setState(() {
         _records =
@@ -302,6 +354,7 @@ class _ReservationsPageState extends State<ReservationsPage>
             ]..sort(
               (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
             );
+        _recordDigests[record.id] = sha256.convert(envelope).toString();
         _editing = false;
         _editRecord = null;
         _busy = false;
@@ -355,11 +408,31 @@ class _ReservationsPageState extends State<ReservationsPage>
     }
     setState(() => _busy = true);
     try {
-      await widget.store.deleteReservation(_tripId, record.id);
+      final coordinator = linkedReminderCoordinator(
+        widget.store,
+        const TravelBridge(),
+      );
+      Future<void> commit() async {
+        if (!mounted || token != _epoch) throw StateError('Cofre expirado');
+        await widget.store.deleteReservation(_tripId, record.id);
+      }
+
+      if (coordinator != null) {
+        await coordinator.change(
+          _tripId,
+          (link) =>
+              link.category != ReminderCategory.itinerary &&
+              link.sourceId == record.id,
+          commit,
+        );
+      } else {
+        await commit();
+      }
       final usage = await widget.store.vaultUsage(_tripId);
       if (mounted && token == _epoch) {
         setState(() {
           _records.removeWhere((r) => r.id == record.id);
+          _recordDigests.remove(record.id);
           _selectedId = null;
           _attachments = [];
           _usage = usage;
@@ -702,7 +775,29 @@ class _ReservationsPageState extends State<ReservationsPage>
   );
 
   Widget _list() {
-    final visible = _records.where((r) => _filter == null || r.kind == _filter);
+    final day = widget.travelDay;
+    final visible = _records
+        .where((r) => _filter == null || r.kind == _filter)
+        .toList();
+    if (day != null) {
+      visible.sort((a, b) {
+        int rank(Reservation r) {
+          if (r.status == ReservationStatus.cancelled) return 3;
+          if (r.start != null &&
+              r.start!.compareTo(day) <= 0 &&
+              (r.end ?? r.start!).compareTo(day) >= 0) {
+            return 0;
+          }
+          if (r.start != null && r.start!.compareTo(day) > 0) return 1;
+          return 2;
+        }
+
+        final byRank = rank(a).compareTo(rank(b));
+        return byRank == 0
+            ? (a.start ?? '9999').compareTo(b.start ?? '9999')
+            : byRank;
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -730,6 +825,10 @@ class _ReservationsPageState extends State<ReservationsPage>
           ],
           onChanged: _busy ? null : (value) => setState(() => _filter = value),
         ),
+        if (day != null)
+          Text(
+            'Modo viagem · ${formatDate(day)}. Reservas do dia e futuras aparecem primeiro.',
+          ),
         if (visible.isEmpty)
           const Text('Nenhuma reserva ou documento neste filtro.'),
         for (final item in visible) ...[
@@ -767,6 +866,44 @@ class _ReservationsPageState extends State<ReservationsPage>
     );
   }
 
+  Future<void> _scheduleProtectedReminder(
+    Reservation record,
+    ReminderCategory category,
+  ) async {
+    if (_busy || !_unlocked || record.status == ReservationStatus.cancelled) {
+      return;
+    }
+    final date = category == ReminderCategory.documents
+        ? record.expiry
+        : record.start;
+    final digest = _recordDigests[record.id];
+    final Object store = widget.store;
+    if (date == null || digest == null || store is! LinkedReminderStore) return;
+    // Keep only the date and opaque ciphertext digest from the authenticated
+    // record; no title, code, document contents or plaintext behind this form.
+    final source = LinkedReminderSource(
+      tripId: _tripId,
+      category: category,
+      id: record.id,
+      day: date,
+      protectedDigest: digest,
+    );
+    await _lock();
+    if (!mounted) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => TravelReminderEditor(
+          tripId: _tripId,
+          bridge: const TravelBridge(),
+          defaultZone: widget.travelZone,
+          linkedStore: store,
+          source: source,
+          defaultLead: category == ReminderCategory.documents ? 43200 : 1440,
+        ),
+      ),
+    );
+  }
+
   Widget _detail(Reservation record) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -781,6 +918,30 @@ class _ReservationsPageState extends State<ReservationsPage>
         Text(
           notice,
           style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      if (widget.store is LinkedReminderStore &&
+          record.start != null &&
+          record.status != ReservationStatus.cancelled)
+        OutlinedButton(
+          onPressed: _busy
+              ? null
+              : () => _scheduleProtectedReminder(
+                  record,
+                  ReminderCategory.reservations,
+                ),
+          child: const Text('Lembrar da reserva'),
+        ),
+      if (widget.store is LinkedReminderStore &&
+          record.expiry != null &&
+          record.status != ReservationStatus.cancelled)
+        OutlinedButton(
+          onPressed: _busy
+              ? null
+              : () => _scheduleProtectedReminder(
+                  record,
+                  ReminderCategory.documents,
+                ),
+          child: const Text('Lembrar do vencimento'),
         ),
       if (record.contact.isNotEmpty) Text('Contato: ${record.contact}'),
       if (record.notes.isNotEmpty) Text(record.notes),

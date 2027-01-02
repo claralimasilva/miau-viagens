@@ -13,6 +13,8 @@ import 'packing_drafts.dart';
 import 'places.dart';
 import 'reservations.dart';
 import 'trips.dart';
+import 'travel_mode.dart';
+import 'linked_reminders.dart';
 
 enum Appearance { automatic, day, night }
 
@@ -47,7 +49,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v8 adds saved places, trip pins and bounded geocoding cache.
+/// Schema v10 adds opaque linked reminder intents to local travel mode.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -60,12 +62,21 @@ class LocalDatabase extends GeneratedDatabase
         PackingStore,
         PackingVolumeStore,
         PackingDraftStore,
-        PlaceStore {
-  LocalDatabase(super.executor, {this.coverDirectory});
+        PlaceStore,
+        TravelModeStore,
+        LinkedReminderStore {
+  LocalDatabase(
+    super.executor, {
+    this.coverDirectory,
+    this.reminderResolver,
+    this.reminderNow,
+  });
   final Directory? coverDirectory;
+  final ReminderResolver? reminderResolver;
+  final DateTime Function()? reminderNow;
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 10;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -93,9 +104,11 @@ class LocalDatabase extends GeneratedDatabase
       await _createPacking();
       await _createPackingVolumes();
       await _createPlaces();
+      await _createTravelMode();
+      await _createLinkedReminders();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 8) {
+      if (from < 1 || from >= to || to != 10) {
         throw StateError('Migração não suportada: $from → $to');
       }
       await transaction(() async {
@@ -108,7 +121,9 @@ class LocalDatabase extends GeneratedDatabase
         if (from < 5) await _createVault();
         if (from < 6) await _createPacking();
         if (from < 7) await _createPackingVolumes();
-        await _createPlaces();
+        if (from < 8) await _createPlaces();
+        if (from < 9) await _createTravelMode();
+        await _createLinkedReminders();
       });
     },
   );
@@ -421,6 +436,12 @@ class LocalDatabase extends GeneratedDatabase
           'UPDATE trips SET title=?,destination=?,country=?,kind=?,status=?,start_date=?,end_date=?,companions=?,cover_style=?,cover_digest=? WHERE id=?',
           [...values, trip.id],
         );
+        if (schemaVersion >= 10 && trip.status == TripStatus.cancelled) {
+          await customStatement(
+            'DELETE FROM linked_reminders WHERE trip_id=?',
+            [trip.id],
+          );
+        }
       }
       final draft = await customSelect(
         'SELECT cover_digest FROM trip_drafts WHERE draft_key=?',
@@ -477,6 +498,12 @@ class LocalDatabase extends GeneratedDatabase
       ]);
       await customStatement('DELETE FROM activity_pins WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trip_places WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM travel_data WHERE trip_id=?', [id]);
+      if (schemaVersion >= 10) {
+        await customStatement('DELETE FROM linked_reminders WHERE trip_id=?', [
+          id,
+        ]);
+      }
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -543,7 +570,7 @@ class LocalDatabase extends GeneratedDatabase
       final old = activity.id == null
           ? null
           : await customSelect(
-              'SELECT day,position FROM itinerary_activities WHERE id=? AND trip_id=?',
+              'SELECT day,position,minute,zone FROM itinerary_activities WHERE id=? AND trip_id=?',
               variables: [
                 Variable<int>(activity.id!),
                 Variable<int>(activity.tripId),
@@ -588,6 +615,12 @@ class LocalDatabase extends GeneratedDatabase
         'WHERE id=? AND trip_id=?',
         [...values, activity.id, activity.tripId],
       );
+      if (schemaVersion >= 10 &&
+          (old!.read<String>('day') != activity.day ||
+              old.readNullable<int>('minute') != activity.minute ||
+              old.read<String>('zone') != activity.zone.trim())) {
+        await _updateActivityReminderTimes(activity);
+      }
       return activity.withIdentity(activity.id!, position);
     });
   }
@@ -605,6 +638,12 @@ class LocalDatabase extends GeneratedDatabase
         'DELETE FROM activity_pins WHERE trip_id=? AND activity_id=?',
         [tripId, id],
       );
+      if (schemaVersion >= 10) {
+        await customStatement(
+          "DELETE FROM linked_reminders WHERE trip_id=? AND category='itinerary' AND source_id=?",
+          [tripId, id.toString()],
+        );
+      }
     });
   }
 
@@ -850,6 +889,28 @@ class LocalDatabase extends GeneratedDatabase
     int tripId,
     VaultEnvelope record, {
     required bool editing,
+  }) => _saveReservation(tripId, record, editing: editing);
+
+  @override
+  Future<void> saveProtectedReservation(
+    int tripId,
+    VaultEnvelope envelope,
+    ProtectedReminderTiming timing, {
+    required bool editing,
+  }) {
+    if (timing.id != envelope.id ||
+        (timing.start != null && parseCivilDate(timing.start!) == null) ||
+        (timing.expiry != null && parseCivilDate(timing.expiry!) == null)) {
+      throw ArgumentError('Registro protegido inválido');
+    }
+    return _saveReservation(tripId, envelope, editing: editing, timing: timing);
+  }
+
+  Future<void> _saveReservation(
+    int tripId,
+    VaultEnvelope record, {
+    required bool editing,
+    ProtectedReminderTiming? timing,
   }) async {
     _checkEnvelope(record, vaultRecordLimit);
     await transaction(() async {
@@ -882,6 +943,38 @@ class LocalDatabase extends GeneratedDatabase
           [tripId, record.id, record.bytes],
         );
       }
+      if (schemaVersion >= 10 && editing) {
+        final links = (await listLinkedReminders(tripId))
+            .where(
+              (link) =>
+                  link.category != ReminderCategory.itinerary &&
+                  link.sourceId == record.id,
+            )
+            .toList();
+        if (links.isNotEmpty) {
+          if (timing == null) {
+            throw StateError('Atualização do vínculo protegido ausente');
+          }
+          if (timing.cancelled) {
+            await customStatement(
+              "DELETE FROM linked_reminders WHERE trip_id=? AND category<>'itinerary' AND source_id=?",
+              [tripId, record.id],
+            );
+          } else {
+            for (final link in links) {
+              final day = link.category == ReminderCategory.reservations
+                  ? timing.start
+                  : timing.expiry;
+              await _updateLinkedTrigger(
+                link,
+                day,
+                link.localMinute,
+                link.zone,
+              );
+            }
+          }
+        }
+      }
     });
   }
 
@@ -898,6 +991,12 @@ class LocalDatabase extends GeneratedDatabase
         'DELETE FROM vault_attachments WHERE trip_id=? AND record_id=?',
         [tripId, id],
       );
+      if (schemaVersion >= 10) {
+        await customStatement(
+          "DELETE FROM linked_reminders WHERE trip_id=? AND category<>'itinerary' AND source_id=?",
+          [tripId, id],
+        );
+      }
     });
   }
 
@@ -1528,4 +1627,290 @@ class LocalDatabase extends GeneratedDatabase
   @override
   Future<void> clearPlaceSearch() =>
       customStatement('DELETE FROM place_search_cache');
+
+  Future<void> _createTravelMode() => customStatement('''
+    CREATE TABLE travel_data (
+      trip_id INTEGER NOT NULL,
+      key TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (trip_id,key)
+    )
+  ''');
+
+  @override
+  Future<Map<String, dynamic>?> loadTravelData(int tripId, String key) async {
+    final row = await customSelect(
+      'SELECT payload FROM travel_data WHERE trip_id=? AND key=?',
+      variables: [Variable<int>(tripId), Variable<String>(key)],
+    ).getSingleOrNull();
+    return row == null
+        ? null
+        : Map<String, dynamic>.from(
+            jsonDecode(row.read<String>('payload')) as Map,
+          );
+  }
+
+  @override
+  Future<void> saveTravelData(
+    int tripId,
+    String key,
+    Map<String, Object?> value,
+  ) async {
+    final payload = jsonEncode(value);
+    if (!const ['zone', 'weather', 'weather-attempt'].contains(key) ||
+        payload.length > 65536) {
+      throw ArgumentError('Dados do modo viagem inválidos');
+    }
+    await transaction(() async {
+      await _requirePackingTrip(tripId);
+      await customStatement(
+        'INSERT INTO travel_data(trip_id,key,payload) VALUES(?,?,?) ON CONFLICT(trip_id,key) DO UPDATE SET payload=excluded.payload',
+        [tripId, key, payload],
+      );
+      if (schemaVersion >= 10 && key == 'zone') {
+        for (final activity in await listActivities(tripId)) {
+          if (activity.zone.trim().isEmpty && activity.id != null) {
+            await _updateActivityReminderTimes(activity);
+          }
+        }
+      }
+    });
+  }
+
+  Future<void> _createLinkedReminders() => customStatement('''
+    CREATE TABLE linked_reminders (
+      alarm_key TEXT PRIMARY KEY,
+      trip_id INTEGER NOT NULL,
+      category TEXT NOT NULL CHECK(category IN ('itinerary','reservations','documents')),
+      source_id TEXT NOT NULL,
+      lead_minutes INTEGER NOT NULL,
+      local_minute INTEGER,
+      zone TEXT,
+      trigger_at INTEGER,
+      UNIQUE(trip_id,category,source_id,lead_minutes)
+    )
+  ''');
+
+  @override
+  Future<List<LinkedReminder>> listLinkedReminders(int tripId) async {
+    final rows = await customSelect(
+      'SELECT * FROM linked_reminders WHERE trip_id=? ORDER BY trigger_at,alarm_key',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return [
+      for (final row in rows)
+        LinkedReminder(
+          key: row.read<String>('alarm_key'),
+          tripId: row.read<int>('trip_id'),
+          category: ReminderCategory.values.byName(
+            row.read<String>('category'),
+          ),
+          sourceId: row.read<String>('source_id'),
+          leadMinutes: row.read<int>('lead_minutes'),
+          localMinute: row.readNullable<int>('local_minute'),
+          zone: row.readNullable<String>('zone'),
+          triggerAt: _reminderDate(row.readNullable<int>('trigger_at')),
+        ),
+    ];
+  }
+
+  DateTime? _reminderDate(int? milliseconds) => milliseconds == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);
+
+  Future<String?> _activityReminderZone(int tripId, String explicit) async {
+    if (explicit.trim().isNotEmpty) return explicit.trim();
+    final data = await loadTravelData(tripId, 'zone');
+    return data?['zone'] as String?;
+  }
+
+  Future<DateTime?> _linkedTrigger(
+    String? day,
+    int? minute,
+    String? zone,
+    int lead,
+  ) async {
+    if (day == null || minute == null || zone == null || zone.trim().isEmpty) {
+      return null;
+    }
+    final resolver = reminderResolver;
+    if (resolver == null) throw StateError('Fuso indisponível');
+    final at = await resolver(day, minute, zone);
+    return at?.toUtc().subtract(Duration(minutes: lead));
+  }
+
+  Future<void> _updateLinkedTrigger(
+    LinkedReminder link,
+    String? day,
+    int? minute,
+    String? zone,
+  ) async {
+    var at = await _linkedTrigger(day, minute, zone, link.leadMinutes);
+    final now = (reminderNow?.call() ?? DateTime.now()).toUtc();
+    // A deliberately moved-past appointment is not a late delivery. Keep
+    // only an unchanged old trigger eligible for Android's delivery grace.
+    if (at != null &&
+        at != link.triggerAt &&
+        (!at.isAfter(now) || at.isAfter(now.add(const Duration(days: 3660))))) {
+      at = null;
+    }
+    await customStatement(
+      'UPDATE linked_reminders SET trigger_at=? WHERE trip_id=? AND alarm_key=?',
+      [at?.millisecondsSinceEpoch, link.tripId, link.key],
+    );
+  }
+
+  Future<void> _updateActivityReminderTimes(ItineraryActivity activity) async {
+    final links = (await listLinkedReminders(activity.tripId))
+        .where(
+          (link) =>
+              link.category == ReminderCategory.itinerary &&
+              link.sourceId == activity.id.toString(),
+        )
+        .toList();
+    if (links.isEmpty) return;
+    final zone = await _activityReminderZone(activity.tripId, activity.zone);
+    for (final link in links) {
+      await _updateLinkedTrigger(link, activity.day, activity.minute, zone);
+    }
+  }
+
+  @override
+  Future<LinkedReminder> saveLinkedReminder(
+    LinkedReminderSource source, {
+    required int leadMinutes,
+    int? localMinute,
+    String? zone,
+  }) async {
+    if (source.tripId <= 0 ||
+        !linkedReminderLeads.contains(leadMinutes) ||
+        parseCivilDate(source.day) == null) {
+      throw ArgumentError('Lembrete inválido');
+    }
+    return transaction(() async {
+      final trip = await customSelect(
+        'SELECT status FROM trips WHERE id=?',
+        variables: [Variable<int>(source.tripId)],
+      ).getSingleOrNull();
+      if (trip == null || trip.read<String>('status') == 'cancelled') {
+        throw StateError('Viagem indisponível');
+      }
+      final category = source.category;
+      String day = source.day;
+      int? minute = localMinute;
+      String? effectiveZone = zone?.trim();
+      if (category == ReminderCategory.itinerary) {
+        final activityId = int.tryParse(source.id);
+        if (activityId == null ||
+            activityId <= 0 ||
+            activityId.toString() != source.id) {
+          throw ArgumentError('Atividade inválida');
+        }
+        final row = await customSelect(
+          'SELECT day,minute,zone FROM itinerary_activities WHERE trip_id=? AND id=?',
+          variables: [Variable<int>(source.tripId), Variable<int>(activityId)],
+        ).getSingleOrNull();
+        if (row == null) throw StateError('Atividade não encontrada');
+        day = row.read<String>('day');
+        minute = row.readNullable<int>('minute');
+        effectiveZone = await _activityReminderZone(
+          source.tripId,
+          row.read<String>('zone'),
+        );
+        if (day != source.day ||
+            minute != source.minute ||
+            effectiveZone != source.zone) {
+          throw StateError('O compromisso mudou; abra-o novamente.');
+        }
+      } else if (category == ReminderCategory.reservations ||
+          category == ReminderCategory.documents) {
+        if (!validVaultId(source.id) ||
+            source.protectedDigest == null ||
+            !RegExp(r'^[0-9a-f]{64}$').hasMatch(source.protectedDigest!)) {
+          throw ArgumentError('Registro protegido inválido');
+        }
+        final row = await customSelect(
+          'SELECT envelope FROM vault_records WHERE trip_id=? AND id=?',
+          variables: [
+            Variable<int>(source.tripId),
+            Variable<String>(source.id),
+          ],
+        ).getSingleOrNull();
+        if (row == null ||
+            sha256.convert(row.read<Uint8List>('envelope')).toString() !=
+                source.protectedDigest) {
+          throw StateError('Registro protegido mudou; abra-o novamente.');
+        }
+      } else {
+        throw ArgumentError('Categoria sem vínculo');
+      }
+      if (minute == null ||
+          minute < 0 ||
+          minute >= 1440 ||
+          effectiveZone == null ||
+          effectiveZone.isEmpty ||
+          effectiveZone.length > 80) {
+        throw ArgumentError('Horário ou fuso inválido');
+      }
+      final at = await _linkedTrigger(day, minute, effectiveZone, leadMinutes);
+      final now = (reminderNow?.call() ?? DateTime.now()).toUtc();
+      if (at == null ||
+          !at.isAfter(now) ||
+          at.isAfter(now.add(const Duration(days: 3660)))) {
+        throw ArgumentError('Horário futuro inválido');
+      }
+      final existing = await customSelect(
+        'SELECT alarm_key FROM linked_reminders WHERE trip_id=? AND category=? AND source_id=? AND lead_minutes=?',
+        variables: [
+          Variable<int>(source.tripId),
+          Variable<String>(category.name),
+          Variable<String>(source.id),
+          Variable<int>(leadMinutes),
+        ],
+      ).getSingleOrNull();
+      if (existing == null) {
+        final count = await customSelect(
+          'SELECT count(*) AS n FROM linked_reminders',
+        ).getSingle();
+        if (count.read<int>('n') >= 200) throw const LinkedReminderLimit();
+      }
+      final key =
+          existing?.read<String>('alarm_key') ??
+          newLinkedReminderKey(source.tripId, category);
+      final manualSettings = category != ReminderCategory.itinerary;
+      await customStatement(
+        'INSERT INTO linked_reminders(alarm_key,trip_id,category,source_id,lead_minutes,local_minute,zone,trigger_at) VALUES(?,?,?,?,?,?,?,?) '
+        'ON CONFLICT(alarm_key) DO UPDATE SET local_minute=excluded.local_minute,zone=excluded.zone,trigger_at=excluded.trigger_at',
+        [
+          key,
+          source.tripId,
+          category.name,
+          source.id,
+          leadMinutes,
+          manualSettings ? minute : null,
+          manualSettings ? effectiveZone : null,
+          at.millisecondsSinceEpoch,
+        ],
+      );
+      return LinkedReminder(
+        key: key,
+        tripId: source.tripId,
+        category: category,
+        sourceId: source.id,
+        leadMinutes: leadMinutes,
+        localMinute: manualSettings ? minute : null,
+        zone: manualSettings ? effectiveZone : null,
+        triggerAt: at,
+      );
+    });
+  }
+
+  @override
+  Future<void> deleteLinkedReminder(int tripId, String key) async {
+    if (!isLinkedReminderKey(key)) throw ArgumentError('Vínculo inválido');
+    await customStatement(
+      'DELETE FROM linked_reminders WHERE trip_id=? AND alarm_key=?',
+      [tripId, key],
+    );
+  }
 }

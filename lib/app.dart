@@ -19,6 +19,11 @@ import 'reservations.dart';
 import 'reservations_page.dart';
 import 'trip_pages.dart';
 import 'trips.dart';
+import 'travel_bridge.dart';
+import 'linked_reminders.dart';
+import 'travel_mode.dart';
+import 'travel_page.dart';
+import 'travel_precision.dart';
 
 const _labels = ['Início', 'Viagens', 'Explorar', 'Diário', 'Ajustes'];
 // Phosphor Regular 2.1.0 glyphs (MIT, see assets/fonts/PHOSPHOR-LICENSE.txt).
@@ -163,6 +168,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   bool _loadError = false;
   bool _loading = false;
   bool _editorOpen = false;
+  bool _readingTravelTap = false;
+  bool _travelTapAgain = false;
+  Map<String, dynamic>? _pendingTravelTap;
+  final _travelBridge = const TravelBridge();
   int _placesRevision = 0;
   int? _packingSummaryId;
   PackingProgress? _packingSummary;
@@ -176,11 +185,16 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _load();
     _startClock();
+    if (widget.trips is TravelModeStore) {
+      _travelBridge.onTap(() => unawaited(_consumeTravelTap()));
+    }
   }
 
   void _startClock() {
     _clock?.cancel();
-    _clock = Timer.periodic(const Duration(minutes: 1), (_) => _checkDate());
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      _checkDate();
+    });
   }
 
   void _checkDate() {
@@ -198,6 +212,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _checkDate();
       _startClock();
+      unawaited(_retainTravelReminders());
+      unawaited(_consumeTravelTap());
     } else {
       _clock?.cancel();
     }
@@ -206,6 +222,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     _clock?.cancel();
+    if (widget.trips is TravelModeStore) _travelBridge.onTap(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -221,6 +238,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       if (mounted) {
         setState(() => _trips = trips);
         unawaited(_refreshPackingSummary());
+        unawaited(_retainTravelReminders());
+        unawaited(_consumeTravelTap());
       }
     } catch (_) {
       if (mounted) setState(() => _loadError = true);
@@ -253,8 +272,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       });
       _checkDate();
       unawaited(_refreshPackingSummary());
+      unawaited(_retainTravelReminders());
     } finally {
       _editorOpen = false;
+      unawaited(_consumeTravelTap());
     }
   }
 
@@ -270,6 +291,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       );
     } finally {
       _editorOpen = false;
+      unawaited(_consumeTravelTap());
     }
   }
 
@@ -285,6 +307,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       );
     } finally {
       _editorOpen = false;
+      unawaited(_consumeTravelTap());
     }
   }
 
@@ -300,6 +323,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       );
     } finally {
       _editorOpen = false;
+      unawaited(_consumeTravelTap());
     }
   }
 
@@ -348,6 +372,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       if (mounted) await _refreshPackingSummary();
     } finally {
       _editorOpen = false;
+      unawaited(_consumeTravelTap());
     }
   }
 
@@ -370,6 +395,109 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       if (mounted) setState(() => _placesRevision++);
     } finally {
       _editorOpen = false;
+      unawaited(_consumeTravelTap());
+    }
+  }
+
+  bool _retainingTravelReminders = false;
+  bool _retainTravelAgain = false;
+  Future<void> _retainTravelReminders() async {
+    if (widget.trips is! TravelModeStore || _trips == null) return;
+    if (_retainingTravelReminders) {
+      _retainTravelAgain = true;
+      return;
+    }
+    _retainingTravelReminders = true;
+    try {
+      do {
+        _retainTravelAgain = false;
+        final ids = [
+          for (final trip in _trips!)
+            if (trip.id != null && trip.status != TripStatus.cancelled)
+              trip.id!,
+        ];
+        try {
+          await _travelBridge.retainTrips(ids);
+          // The first native resume may occur before the Drift migration;
+          // reconcile once after local data has opened.
+          try {
+            await const TravelPrecisionBridge().reconcile();
+          } catch (_) {
+            // Keep desired state; a later foreground reconciliation can retry.
+          }
+          final coordinator = linkedReminderCoordinator(
+            widget.trips,
+            _travelBridge,
+          );
+          if (coordinator != null) {
+            for (final id in ids) {
+              if (!mounted) break;
+              await coordinator.reconcile(id);
+            }
+          }
+        } catch (_) {
+          /* Platform may be unavailable; desired state stays local. */
+        }
+      } while (mounted && _retainTravelAgain);
+    } finally {
+      _retainingTravelReminders = false;
+    }
+  }
+
+  Future<void> _consumeTravelTap() async {
+    if (!mounted || _trips == null || widget.trips is! TravelModeStore) {
+      return;
+    }
+    // A notification can arrive while a route opened by a previous tap is
+    // active. The route's finally also calls here while its original read is
+    // still running. Drain once after that read releases its guard.
+    if (_readingTravelTap) {
+      _travelTapAgain = true;
+      return;
+    }
+    if (_editorOpen) return;
+    _travelTapAgain = false;
+    _readingTravelTap = true;
+    try {
+      final tap = _pendingTravelTap ?? await _travelBridge.takeTap();
+      if (!mounted || tap == null) return;
+      if (_editorOpen) {
+        _pendingTravelTap = tap;
+        return;
+      }
+      _pendingTravelTap = null;
+      final trip = _trips!.where((t) => t.id == tap['tripId']).firstOrNull;
+      if (trip == null || trip.status == TripStatus.cancelled) return;
+      final category = ReminderCategory.values.byName(
+        tap['category'] as String,
+      );
+      await _openTravel(trip, category: category);
+    } catch (_) {
+      // A malformed or obsolete deep link never opens arbitrary content.
+    } finally {
+      _readingTravelTap = false;
+      if (mounted && !_editorOpen && _travelTapAgain) {
+        _travelTapAgain = false;
+        unawaited(_consumeTravelTap());
+      }
+    }
+  }
+
+  Future<void> _openTravel(Trip trip, {ReminderCategory? category}) async {
+    final Object store = widget.trips;
+    if (store is! TravelModeStore || _editorOpen || trip.id == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              TravelPage(trip: trip, store: store, initialCategory: category),
+        ),
+      );
+      if (mounted) await _refreshPackingSummary();
+    } finally {
+      _editorOpen = false;
+      unawaited(_consumeTravelTap());
     }
   }
 
@@ -447,6 +575,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                             onPlaces: widget.trips is PlaceStore
                                 ? () => _openPlaces(next)
                                 : null,
+                            onTravel: widget.trips is TravelModeStore
+                                ? () => _openTravel(next)
+                                : null,
                             packingProgress: _packingSummaryId == next.id
                                 ? _packingSummary
                                 : null,
@@ -496,6 +627,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                           ? _openPacking
                           : null,
                       onPlaces: widget.trips is PlaceStore ? _openPlaces : null,
+                      onTravel: widget.trips is TravelModeStore
+                          ? _openTravel
+                          : null,
                     ),
                   if (widget.trips is PlaceStore)
                     PlacesPage(
