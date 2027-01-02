@@ -38,6 +38,60 @@ jobs:
           flutter pub get --enforce-lockfile
           cd android
           ./gradlew :app:compileDebugJavaWithJavac :app:testDebugUnitTest --no-daemon
+  collaboration-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test
+          POSTGRES_DB: collab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test collaboration authorization and revision contract in disposable database
+        env:
+          PGPASSWORD: local-test
+        run: |
+          psql -h localhost -U postgres -d collab_test -v ON_ERROR_STOP=1 -f backend/viagens-collaboration/test-bootstrap.sql -f backend/viagens-collaboration/install.sql -f backend/viagens-collaboration/test.sql
+  format-diagnostic:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@0ca7a949e71ae44c8e688a51c5e7e93b2c87e295
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Format diagnostic (no repository writes)
+        run: |
+          flutter pub get --enforce-lockfile
+          dart format lib test
+          python3 - <<'PY'
+          import base64, pathlib, subprocess
+          for name in subprocess.check_output(['git','diff','--name-only'], text=True).splitlines():
+              if not name.endswith('.dart'):
+                  continue
+              encoded = base64.b64encode(pathlib.Path(name).read_bytes()).decode()
+              for index in range(0, len(encoded), 1000):
+                  print('FORMAT_CHUNK', name, index, encoded[index:index+1000])
+          PY
+      - name: Analyze formatted copy
+        run: flutter analyze
+      - name: Test formatted copy
+        run: flutter test
   cover-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -48,7 +102,7 @@ jobs:
       - name: Check private cover storage contract
         run: node --test backend/viagens-covers/*.test.mjs
   release:
-    needs: [flutter, cover-contract]
+    needs: [flutter, cover-contract, collaboration-contract]
     if: github.repository == 'claralimasilva/miau-viagens' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45

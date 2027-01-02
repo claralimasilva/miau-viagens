@@ -74,6 +74,7 @@ class TripSummary extends StatelessWidget {
     this.onPlaces,
     this.onTravel,
     this.onDiary,
+    this.onShareTrip,
     this.packingProgress,
     this.highlight = false,
   });
@@ -88,6 +89,7 @@ class TripSummary extends StatelessWidget {
   final VoidCallback? onPlaces;
   final VoidCallback? onTravel;
   final VoidCallback? onDiary;
+  final VoidCallback? onShareTrip;
   final PackingProgress? packingProgress;
   final bool highlight;
 
@@ -168,6 +170,10 @@ class TripSummary extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            if (onShareTrip != null) ...[
+              OutlinedButton(onPressed: onShareTrip, child: const Text('Compartilhar viagem')),
+              const SizedBox(height: 8),
+            ],
             if (onDiary != null) ...[
               OutlinedButton(
                 key: ValueKey('trip-diary-${trip.id}'),
@@ -218,6 +224,8 @@ class TripsPage extends StatefulWidget {
     this.onPlaces,
     this.onTravel,
     this.onDiary,
+    this.onShareTrip,
+    this.onCollaboration,
   });
 
   final List<Trip> trips;
@@ -231,6 +239,8 @@ class TripsPage extends StatefulWidget {
   final ValueChanged<Trip>? onPlaces;
   final ValueChanged<Trip>? onTravel;
   final ValueChanged<Trip>? onDiary;
+  final ValueChanged<Trip>? onShareTrip;
+  final VoidCallback? onCollaboration;
 
   @override
   State<TripsPage> createState() => _TripsPageState();
@@ -265,6 +275,8 @@ class _TripsPageState extends State<TripsPage> {
           onPressed: widget.onAdd,
           child: const Text('Nova viagem'),
         ),
+        if (widget.onCollaboration != null)
+          OutlinedButton(onPressed: widget.onCollaboration, child: const Text('Viagens compartilhadas')),
         const SizedBox(height: 12),
         if (widget.trips.isEmpty)
           const Text(
@@ -324,6 +336,7 @@ class _TripsPageState extends State<TripsPage> {
               onDiary: widget.onDiary == null
                   ? null
                   : () => widget.onDiary!(trip),
+              onShareTrip: widget.onShareTrip == null ? null : () => widget.onShareTrip!(trip),
             ),
             const SizedBox(height: 12),
           ],

@@ -79,6 +79,11 @@ begin
    select * into inv from viagens_collab.invites where digest=sha256(convert_to(code,'UTF8'));
    if not found then raise insufficient_privilege; end if;
    g := inv.group_id;
+   perform pg_advisory_xact_lock(hashtextextended(u::text,10));
+   if (select count(*) from viagens_collab.members where user_id=u)>=50
+      and not exists(select 1 from viagens_collab.members where user_id=u and group_id=g) then
+     raise exception 'membership limit' using errcode='22023';
+   end if;
    -- Lock group first in every mutation, including join and revocation.
    perform 1 from viagens_collab.groups where id=g for update;
    select * into inv from viagens_collab.invites where digest=sha256(convert_to(code,'UTF8')) and expires>now() for update;

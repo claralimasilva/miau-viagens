@@ -6,6 +6,8 @@ import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
 import 'cover_cloud_ui.dart';
+import 'collaboration.dart';
+import 'collaboration_page.dart';
 import 'diary.dart';
 import 'diary_page.dart';
 import 'finance.dart';
@@ -519,6 +521,28 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openCollaboration([Trip? trip]) async {
+    final Object store = widget.trips;
+    if (store is! CollaborationStore || _editorOpen) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CollaborationPage(
+            store: store,
+            trip: trip,
+            itinerary: widget.trips is ItineraryStore
+                ? widget.trips as ItineraryStore
+                : null,
+          ),
+        ),
+      );
+    } finally {
+      _editorOpen = false;
+      unawaited(_consumeTravelTap());
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -599,6 +623,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                             onDiary: widget.trips is DiaryStore
                                 ? () => _openDiary(next)
                                 : null,
+                            onShareTrip: widget.trips is CollaborationStore
+                                ? () => _openCollaboration(next)
+                                : null,
                             packingProgress: _packingSummaryId == next.id
                                 ? _packingSummary
                                 : null,
@@ -652,6 +679,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                           ? _openTravel
                           : null,
                       onDiary: widget.trips is DiaryStore ? _openDiary : null,
+                      onShareTrip: widget.trips is CollaborationStore ? _openCollaboration : null,
+                      onCollaboration: widget.trips is CollaborationStore ? () => _openCollaboration() : null,
                     ),
                   if (widget.trips is PlaceStore)
                     PlacesPage(

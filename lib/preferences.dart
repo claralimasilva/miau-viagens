@@ -53,7 +53,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v12 encrypts diary records, photos, thumbnails and recoverable drafts.
+/// Schema v13 adds account-scoped collaboration drafts.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -2368,7 +2368,7 @@ class LocalDatabase extends GeneratedDatabase
   }
 
   Future<void> _createCollaboration() => customStatement('''
-    CREATE TABLE collaboration_drafts (
+    CREATE TABLE IF NOT EXISTS collaboration_drafts (
       account TEXT NOT NULL,
       group_id TEXT NOT NULL,
       payload TEXT NOT NULL,
