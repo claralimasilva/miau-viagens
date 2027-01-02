@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miau_viagens/passport.dart';
@@ -32,6 +33,20 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const channel = MethodChannel('br.com.miau.viagens/passport-widget');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'enabled') return false;
+      if (call.method == 'publish') return null;
+      throw StateError('Unexpected native method: ${call.method}');
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(),
@@ -52,7 +67,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Meu passaporte'), findsOneWidget);
-    expect(find.text('Registrar visita'), findsOneWidget);
+    final register = find.widgetWithText(FilledButton, 'Registrar visita');
+    await tester.scrollUntilVisible(register, 120);
+    expect(tester.widget<FilledButton>(register).onPressed, isNotNull);
     await tester.scrollUntilVisible(find.text('Lisboa'), 150);
     expect(find.text('Lisboa'), findsOneWidget);
     expect(tester.takeException(), isNull);

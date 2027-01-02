@@ -64,9 +64,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       final selectTrip = find.widgetWithText(CheckboxListTile, 'Viagem Lisboa');
-      await tester.ensureVisible(selectTrip);
+      await tester.scrollUntilVisible(selectTrip, 120);
+      expect(tester.widget<CheckboxListTile>(selectTrip).value, isFalse);
       await tester.tap(selectTrip);
       await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(selectTrip).value, isTrue);
 
       final option = find.widgetWithText(
         CheckboxListTile,

@@ -133,6 +133,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final selector = find.byType(DropdownButton<String?>);
+    await tester.scrollUntilVisible(selector, 100);
     expect(find.text('Mapa mundial'), findsWidgets);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('passport-territory-map')),
