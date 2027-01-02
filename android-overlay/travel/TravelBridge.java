@@ -24,12 +24,14 @@ public final class TravelBridge {
     private final Activity activity;
     private MethodChannel.Result pending;
     private Map<String,Object> tap;
+    private final MethodChannel channel;
 
     public TravelBridge(Activity activity,BinaryMessenger messenger){
         this.activity=activity;
         TravelReminder.channels(activity);
+        channel=new MethodChannel(messenger,"br.com.miau.viagens/travel");
         capture(activity.getIntent());
-        new MethodChannel(messenger,"br.com.miau.viagens/travel").setMethodCallHandler((call,result)->{
+        channel.setMethodCallHandler((call,result)->{
             try{
                 switch(call.method){
                     case "zone":result.success(TimeZone.getDefault().getID());break;
@@ -77,6 +79,7 @@ public final class TravelBridge {
         String cat=intent.getStringExtra("category");
         if(trip>0&&TravelReminder.category(cat)>=0){
             tap=new HashMap<>();tap.put("tripId",trip);tap.put("category",cat);
+            channel.invokeMethod("tapReady",null);
         }
         intent.setAction(null);intent.removeExtra("tripId");intent.removeExtra("category");intent.setData(null);
     }

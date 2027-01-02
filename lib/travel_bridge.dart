@@ -6,6 +6,12 @@ class TravelBridge {
   const TravelBridge();
   static const _channel=MethodChannel('br.com.miau.viagens/travel');
 
+  void onTap(void Function()? callback) {
+    _channel.setMethodCallHandler(callback == null ? null : (call) async {
+      if (call.method == 'tapReady') callback();
+    });
+  }
+
   Future<String> deviceZone() async => (await _channel.invokeMethod<String>('zone'))!;
 
   Future<String?> civilDay(String zone,DateTime instant) =>

@@ -1,4 +1,8 @@
 # Histórico
+## 0.8.0 — Batch 8 (proposto)
+- Modo viagem com agenda local por fuso, próxima atividade, acesso protegido a reservas/documentos, bagagem e despesas recentes.
+- Lembretes locais Android por categoria, horários configuráveis e links para o módulo correspondente; previsão Open-Meteo por destino selecionado e cache de uma hora.
+
 ## 0.7.0 — Batch 7 (proposto)
 - Explorar com lugares favoritos, destinos desejados, visitados, pesquisa explícita de endereços e cadastro manual.
 - MapLibre Native/OpenFreeMap, vínculos com viagens e atividades, distância em linha reta e navegação externa, cache local.

@@ -16,11 +16,13 @@ class ReservationsPage extends StatefulWidget {
     required this.trip,
     required this.store,
     this.bridge = const AndroidVaultBridge(),
+    this.travelDay,
   });
 
   final Trip trip;
   final ReservationStore store;
   final VaultBridge bridge;
+  final String? travelDay;
 
   @override
   State<ReservationsPage> createState() => _ReservationsPageState();
@@ -702,7 +704,20 @@ class _ReservationsPageState extends State<ReservationsPage>
   );
 
   Widget _list() {
-    final visible = _records.where((r) => _filter == null || r.kind == _filter);
+    final day = widget.travelDay;
+    final visible = _records.where((r) => _filter == null || r.kind == _filter).toList();
+    if (day != null) {
+      visible.sort((a, b) {
+        int rank(Reservation r) {
+          if (r.status == ReservationStatus.cancelled) return 3;
+          if (r.start != null && r.start!.compareTo(day) <= 0 && (r.end ?? r.start!).compareTo(day) >= 0) return 0;
+          if (r.start != null && r.start!.compareTo(day) > 0) return 1;
+          return 2;
+        }
+        final byRank = rank(a).compareTo(rank(b));
+        return byRank == 0 ? (a.start ?? '9999').compareTo(b.start ?? '9999') : byRank;
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -730,6 +745,8 @@ class _ReservationsPageState extends State<ReservationsPage>
           ],
           onChanged: _busy ? null : (value) => setState(() => _filter = value),
         ),
+        if (day != null)
+          Text('Modo viagem · ${formatDate(day)}. Reservas do dia e futuras aparecem primeiro.'),
         if (visible.isEmpty)
           const Text('Nenhuma reserva ou documento neste filtro.'),
         for (final item in visible) ...[

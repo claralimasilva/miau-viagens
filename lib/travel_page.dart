@@ -46,6 +46,7 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
   bool _allowed=false;
   bool _routeOpen=false;
   bool _loaded=false;
+  bool _initialOpened=false;
   Timer? _clock;
   DateTime _now=DateTime.now().toUtc();
   int _revision=0;
@@ -58,11 +59,7 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _load();
     _startClock();
-    if(widget.initialCategory!=null){
-      WidgetsBinding.instance.addPostFrameCallback((_){
-        if(mounted)_openCategory(widget.initialCategory!);
-      });
-    }
+
   }
 
   void _startClock(){
@@ -109,7 +106,15 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
       await _refreshReminders();
     }catch(_){
       if(mounted){setState(()=>_error='Não foi possível abrir o modo viagem. Seus dados foram preservados.');}
-    }finally{if(mounted)setState(()=>_busy=false);}
+    }finally{
+      if(mounted){
+        setState(()=>_busy=false);
+        if(!_initialOpened && widget.initialCategory!=null){
+          _initialOpened=true;
+          WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)_openCategory(widget.initialCategory!);});
+        }
+      }
+    }
   }
 
   Future<void> _refreshClock()async{

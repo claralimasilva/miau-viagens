@@ -181,11 +181,11 @@ class WeatherRepository {
     final time=now??DateTime.now().toUtc();
     final prior=await cached(tripId);
     final same=prior!=null&&weatherUri(prior.point)==weatherUri(point);
-    if(same&&prior.fresh(time)) return prior;
+    if(prior!=null&&same&&prior.fresh(time)) return prior;
     final attempt=await store.loadTravelData(tripId,'weather-attempt');
     final last=attempt==null?null:DateTime.tryParse(attempt['at'] as String);
     if(last!=null&&!time.isBefore(last)&&time.difference(last)<const Duration(hours:1)){
-      if(same) return prior;
+      if(prior!=null&&same) return prior;
       throw StateError('Aguarde uma hora entre consultas de clima desta viagem.');
     }
     await store.saveTravelData(tripId,'weather-attempt',{'at':time.toIso8601String()});
@@ -193,6 +193,6 @@ class WeatherRepository {
       final forecast=WeatherForecast.parse(await download(weatherUri(point)),point,time);
       await store.saveTravelData(tripId,'weather',forecast.toJson());
       return forecast;
-    }catch(_){if(same)return prior;rethrow;}
+    }catch(_){if(prior!=null&&same)return prior;rethrow;}
   }
 }

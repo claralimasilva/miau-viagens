@@ -72,6 +72,7 @@ class TripSummary extends StatelessWidget {
     this.onReservations,
     this.onPacking,
     this.onPlaces,
+    this.onTravel,
     this.packingProgress,
     this.highlight = false,
   });
@@ -84,6 +85,7 @@ class TripSummary extends StatelessWidget {
   final VoidCallback? onReservations;
   final VoidCallback? onPacking;
   final VoidCallback? onPlaces;
+  final VoidCallback? onTravel;
   final PackingProgress? packingProgress;
   final bool highlight;
 
@@ -164,6 +166,14 @@ class TripSummary extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            if (onTravel != null) ...[
+              FilledButton(
+                key: ValueKey('trip-travel-${trip.id}'),
+                onPressed: onTravel,
+                child: const Text('Modo viagem'),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (onPlaces != null) ...[
               OutlinedButton(
                 key: ValueKey('trip-places-${trip.id}'),
@@ -196,6 +206,7 @@ class TripsPage extends StatefulWidget {
     this.onReservations,
     this.onPacking,
     this.onPlaces,
+    this.onTravel,
   });
 
   final List<Trip> trips;
@@ -207,6 +218,7 @@ class TripsPage extends StatefulWidget {
   final ValueChanged<Trip>? onReservations;
   final ValueChanged<Trip>? onPacking;
   final ValueChanged<Trip>? onPlaces;
+  final ValueChanged<Trip>? onTravel;
 
   @override
   State<TripsPage> createState() => _TripsPageState();
@@ -294,6 +306,9 @@ class _TripsPageState extends State<TripsPage> {
               onPlaces: widget.onPlaces == null
                   ? null
                   : () => widget.onPlaces!(trip),
+              onTravel: widget.onTravel == null
+                  ? null
+                  : () => widget.onTravel!(trip),
             ),
             const SizedBox(height: 12),
           ],
