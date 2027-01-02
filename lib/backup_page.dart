@@ -26,6 +26,7 @@ class _BackupPageState extends State<BackupPage> {
   bool _covers = true,
       _finance = false,
       _packing = true,
+      _passport = true,
       _busy = false,
       _changed = false;
   String? _message;
@@ -154,7 +155,7 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _export({bool cloudUpload = false}) async {
-    if (_busy || _selected.isEmpty) return;
+    if (_busy || _selected.isEmpty || (cloudUpload && _passport)) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -173,6 +174,7 @@ class _BackupPageState extends State<BackupPage> {
           covers: _covers,
           finance: _finance,
           packing: _packing,
+          passport: _passport && !cloudUpload,
         ),
       );
       plaintext = snapshot.encode();
@@ -190,6 +192,7 @@ class _BackupPageState extends State<BackupPage> {
           content: Text(
             '${snapshot.trips.length} viagem(ns), ${snapshot.records} registros. '
             'Capas: ${(snapshot.coverBytes / 1048576).toStringAsFixed(2)} MiB. '
+            'Carimbos do passaporte: ${snapshot.passportCount}${_passport && !cloudUpload ? ' (coordenadas quando registradas)' : ' (não incluídos)'}. '
             'Arquivo cifrado: ${((plaintext!.length + 48) / 1048576).toStringAsFixed(2)} MiB. '
             'Cofre, reservas, diário, fotos, sessão e espaços compartilhados não estão incluídos. '
             '${cloudUpload ? 'Salvar uma cópia cifrada na nuvem da Conta Miau atual? Retenção de até 7 dias e 3 versões; o servidor não recebe a senha.' : 'Salvar arquivo local.'}',
@@ -412,8 +415,18 @@ class _BackupPageState extends State<BackupPage> {
                   ? null
                   : (v) => setState(() => _packing = v == true),
             ),
+            CheckboxListTile(
+              title: const Text('Incluir carimbos do passaporte'),
+              subtitle: const Text(
+                'Datas, locais e coordenadas já registradas das viagens selecionadas. Somente no arquivo local cifrado.',
+              ),
+              value: _passport,
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() => _passport = v == true),
+            ),
             const Text(
-              'Roteiro e dados básicos incluídos. Limite: 100 viagens, 10 MiB em capas, 16 MiB de dados já serializados.',
+              'Roteiro e dados básicos incluídos. Limite: 100 viagens, 10.000 registros, 10 MiB em capas, 16 MiB de dados já serializados.',
             ),
             FilledButton(
               onPressed: _busy || _selected.isEmpty ? null : () => _export(),
@@ -424,6 +437,7 @@ class _BackupPageState extends State<BackupPage> {
                 onPressed:
                     _busy ||
                         _selected.isEmpty ||
+                        _passport ||
                         CoverCloud.instance.collaborationOwner == null
                     ? null
                     : () => _export(cloudUpload: true),
@@ -432,6 +446,10 @@ class _BackupPageState extends State<BackupPage> {
               const Text(
                 'Na nuvem: até 16 MiB por arquivo cifrado, 3 versões e 7 dias. O envio é opcional.',
               ),
+              if (_passport)
+                const Text(
+                  'Desmarque os carimbos se quiser enviar uma cópia sem eles para a nuvem.',
+                ),
               if (CoverCloud.instance.collaborationOwner == null)
                 const Text('Entre na Conta Miau em Ajustes para usar a nuvem.'),
               OutlinedButton(
@@ -489,7 +507,16 @@ class _BackupPageState extends State<BackupPage> {
               Text(
                 '${_preview!.trips.length} viagem(ns) verificadas · ${_preview!.records} registros',
               ),
-              for (final item in _preview!.trips) Text(item.trip.title),
+              Text('Carimbos do passaporte: ${_preview!.passportCount}'),
+              if (_preview!.passportCount > 0)
+                const Text(
+                  'Os carimbos serão vinculados às novas cópias das viagens. Nenhum carimbo existente será alterado.',
+                ),
+              for (final item in _preview!.trips) ...[
+                Text(item.trip.title),
+                if (item.passport.isNotEmpty)
+                  Text('${item.passport.length} carimbo(s)'),
+              ],
               FilledButton(
                 onPressed: _busy ? null : _restore,
                 child: const Text('Restaurar como novas viagens'),

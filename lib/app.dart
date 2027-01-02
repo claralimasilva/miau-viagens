@@ -17,6 +17,8 @@ import 'finance.dart';
 import 'finance_page.dart';
 import 'itinerary.dart';
 import 'itinerary_page.dart';
+import 'passport.dart';
+import 'passport_page.dart';
 import 'packing.dart';
 import 'packing_page.dart';
 import 'places.dart';
@@ -179,6 +181,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   bool _travelTapAgain = false;
   Map<String, dynamic>? _pendingTravelTap;
   final _travelBridge = const TravelBridge();
+  final _passportWidget = const PassportWidgetBridge();
+  bool _pendingPassportTap = false;
+  bool _publishingPassport = false;
   int _placesRevision = 0;
   int? _packingSummaryId;
   PackingProgress? _packingSummary;
@@ -195,6 +200,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     unawaited(_syncCalendar());
     if (widget.trips is TravelModeStore) {
       _travelBridge.onTap(() => unawaited(_consumeTravelTap()));
+      if (widget.trips is PassportStore) {
+        _passportWidget.onTap(() => unawaited(_consumeTravelTap()));
+      }
     }
   }
 
@@ -224,6 +232,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       unawaited(_retainTravelReminders());
       unawaited(_consumeTravelTap());
       unawaited(_syncCalendar());
+      unawaited(_refreshPassportWidget());
     } else {
       _clock?.cancel();
     }
@@ -233,6 +242,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   void dispose() {
     _clock?.cancel();
     if (widget.trips is TravelModeStore) _travelBridge.onTap(null);
+    if (widget.trips is PassportStore) _passportWidget.onTap(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -258,6 +268,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       final trips = await widget.trips.listTrips();
       if (mounted) {
         setState(() => _trips = trips);
+        unawaited(_refreshPassportWidget());
         unawaited(_refreshPackingSummary());
         unawaited(_retainTravelReminders());
         unawaited(_consumeTravelTap());
@@ -296,6 +307,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       unawaited(_retainTravelReminders());
     } finally {
       _editorOpen = false;
+      unawaited(_refreshPassportWidget());
       unawaited(_consumeTravelTap());
     }
   }
@@ -490,6 +502,20 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     _travelTapAgain = false;
     _readingTravelTap = true;
     try {
+      if (widget.trips is PassportStore) {
+        try {
+          _pendingPassportTap =
+              _pendingPassportTap || await _passportWidget.takeTap();
+        } catch (_) {
+          /* Android bridge may not be available. */
+        }
+        if (!mounted || _editorOpen) return;
+        if (_pendingPassportTap) {
+          _pendingPassportTap = false;
+          await _openPassport();
+          return;
+        }
+      }
       final tap = _pendingTravelTap ?? await _travelBridge.takeTap();
       if (!mounted || tap == null) return;
       if (_editorOpen) {
@@ -605,6 +631,39 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _refreshPassportWidget() async {
+    final Object store = widget.trips;
+    if (store is! PassportStore || _publishingPassport) return;
+    _publishingPassport = true;
+    try {
+      if (await _passportWidget.enabled()) {
+        final visits = await store.listPassportVisits();
+        await _passportWidget.publish(visits.length);
+      }
+    } catch (_) {
+      // Widgets are optional and must not block the travel app.
+    } finally {
+      _publishingPassport = false;
+    }
+  }
+
+  Future<void> _openPassport() async {
+    final Object store = widget.trips;
+    if (store is! PassportStore || _editorOpen || _trips == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => PassportPage(store: store, trips: _trips!),
+        ),
+      );
+    } finally {
+      _editorOpen = false;
+      unawaited(_refreshPassportWidget());
+      unawaited(_consumeTravelTap());
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -713,6 +772,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                                 ),
                           child: const Text('Minhas viagens'),
                         ),
+                        if (widget.trips is PassportStore)
+                          OutlinedButton(
+                            onPressed: _openPassport,
+                            child: const Text('Meu passaporte'),
+                          ),
                       ],
                     ),
                   if (trips == null)
