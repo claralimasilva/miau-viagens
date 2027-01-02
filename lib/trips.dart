@@ -62,6 +62,7 @@ class Trip {
   final List<String> companions;
   final CoverStyle coverStyle;
   final Uint8List? cover;
+
   /// A missing or corrupt stored cover is not equivalent to removing it.
   final bool coverUnavailable;
 

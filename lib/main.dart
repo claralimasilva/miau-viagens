@@ -94,20 +94,20 @@ class _BootstrapState extends State<Bootstrap> {
                       ? SingleChildScrollView(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text(
-                              'Não foi possível abrir os dados locais. '
-                              'Nenhum dado foi apagado.',
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
-                            FilledButton(
-                              onPressed: () {
-                                setState(() => _opening = _open());
-                              },
-                              child: const Text('Tentar novamente'),
-                            ),
-                          ],
+                            children: [
+                              const Text(
+                                'Não foi possível abrir os dados locais. '
+                                'Nenhum dado foi apagado.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: () {
+                                  setState(() => _opening = _open());
+                                },
+                                child: const Text('Tentar novamente'),
+                              ),
+                            ],
                           ),
                         )
                       : const CircularProgressIndicator(

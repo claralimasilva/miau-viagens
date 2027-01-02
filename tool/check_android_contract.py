@@ -36,16 +36,20 @@ def check(manifest, paths, widget, extraction):
                     if attr(n, "authorities") == "${applicationId}.updates")
     assert attr(provider, "exported") == "false"
     assert attr(provider, "grantUriPermissions") == "true"
-    assert {(n.tag, attr(n, "path")) for n in paths} == {
-        ("cache-path", "updates/"), ("cache-path", "diary-share/"),
+    # FileProvider XML uses unqualified name/path attributes, unlike the manifest.
+    assert paths.tag == "paths" and len(paths) == 2
+    assert {(n.tag, n.get("name"), n.get("path")) for n in paths} == {
+        ("cache-path", "updates", "updates/"),
+        ("cache-path", "diary-share", "diary-share/"),
     }, "FileProvider scope changed"
     assert attr(widget, "updatePeriodMillis") == "0", "Periodic widget refresh"
     for kind in ("cloud-backup", "device-transfer"):
         section = extraction.find(kind)
         assert section is not None
         assert not section.findall("include"), "Unexpected Android backup inclusion"
-        domains = {attr(n, "domain") for n in section.findall("exclude")
-                   if attr(n, "path") == "."}
+        # Android data-extraction-rules also uses unqualified attributes.
+        domains = {n.get("domain") for n in section.findall("exclude")
+                   if n.get("path") == "."}
         assert {"root", "file", "database", "sharedpref", "external",
                 "device_root", "device_file", "device_database",
                 "device_sharedpref"} <= domains, f"Incomplete {kind} exclusion"
