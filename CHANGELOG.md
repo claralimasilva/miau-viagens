@@ -1,4 +1,9 @@
 # Histórico
+## 0.11.0 — Batch 11 (proposto)
+- Conta Miau opcional por adaptador SDK e retorno OAuth existente; cancelamento explícito e visitante.
+- Backup portátil seletivo cifrado por senha, restauração transacional como cópias e deduplicação de conteúdo.
+- Envio explícito de atividades ao editor da agenda do Android, sem leitura ou sincronização automática.
+
 ## 0.10.x — Push de colaboração
 - FCM para avisos genéricos de alterações compartilhadas, com autorização por sessão, registro opcional de dispositivo e sincronização periódica como reserva.
 - Correção da rota autorizada de colaboração da Conta Miau no gateway.
