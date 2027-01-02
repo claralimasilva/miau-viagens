@@ -643,8 +643,14 @@ class _ActivityEditorState extends State<ActivityEditor> {
       onChanged: (_) => setState(() => _dirty = true),
       maxLength: limit,
       maxLines: multiline ? 4 : 1,
-      keyboardType: multiline ? TextInputType.multiline : numeric ? TextInputType.number : TextInputType.text,
-      textInputAction: multiline ? TextInputAction.newline : TextInputAction.next,
+      keyboardType: multiline
+          ? TextInputType.multiline
+          : numeric
+          ? TextInputType.number
+          : TextInputType.text,
+      textInputAction: multiline
+          ? TextInputAction.newline
+          : TextInputAction.next,
       decoration: InputDecoration(labelText: label, hintText: hint),
     ),
   );

@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import 'miau_glyph.dart';
+
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:crypto/crypto.dart';
 
@@ -1277,8 +1278,14 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       enabled: !widget.busy,
       maxLength: limit,
       maxLines: multiline ? 4 : 1,
-      keyboardType: date ? TextInputType.datetime : multiline ? TextInputType.multiline : TextInputType.text,
-      textInputAction: multiline ? TextInputAction.newline : TextInputAction.next,
+      keyboardType: date
+          ? TextInputType.datetime
+          : multiline
+          ? TextInputType.multiline
+          : TextInputType.text,
+      textInputAction: multiline
+          ? TextInputAction.newline
+          : TextInputAction.next,
       enableSuggestions: false,
       autocorrect: false,
       decoration: InputDecoration(

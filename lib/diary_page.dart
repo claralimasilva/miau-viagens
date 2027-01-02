@@ -784,7 +784,9 @@ class _DiaryEditorState extends State<_DiaryEditor>
       maxLength: max,
       maxLines: lines,
       keyboardType: lines > 1 ? TextInputType.multiline : TextInputType.text,
-      textInputAction: lines > 1 ? TextInputAction.newline : TextInputAction.next,
+      textInputAction: lines > 1
+          ? TextInputAction.newline
+          : TextInputAction.next,
       textCapitalization: TextCapitalization.sentences,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => _changed(),
@@ -883,7 +885,9 @@ class _DiaryEditorState extends State<_DiaryEditor>
                               setState(() => _rating = i);
                               _changed();
                             },
-                      icon: MiauGlyph(i <= (_rating ?? 0) ? 'star-fill' : 'star'),
+                      icon: MiauGlyph(
+                        i <= (_rating ?? 0) ? 'star-fill' : 'star',
+                      ),
                     ),
                 ],
               ),
