@@ -173,140 +173,216 @@ class TestPlacesBridge implements PlaceBridge {
   Future<List<PlaceMatch>> search(String query) async {
     calls++;
     if (offline) throw StateError('offline');
-    return const [PlaceMatch('Museu', 'Lisboa, Portugal', Coordinates(38.7,-9.1))];
+    return const [
+      PlaceMatch('Museu', 'Lisboa, Portugal', Coordinates(38.7, -9.1)),
+    ];
   }
 
   @override
-  Future<void> openMap(List<MapPin> pins,{required bool dark}) async {}
+  Future<void> openMap(List<MapPin> pins, {required bool dark}) async {}
 
   @override
   Future<void> openExternal(Uri uri) async {}
 }
 
 const trip = Trip(
-  title:'Viagem',destination:'Lisboa',country:'Portugal',
-  kind:TripKind.international,status:TripStatus.planning,
+  title: 'Viagem',
+  destination: 'Lisboa',
+  country: 'Portugal',
+  kind: TripKind.international,
+  status: TripStatus.planning,
 );
 
-SavedPlace place({String name='Café',Coordinates? point=const Coordinates(38.7,-9.1)}) =>
-    SavedPlace(id:placeId(),name:name,kind:PlaceKind.food,point:point,address:'Lisboa, Portugal');
+SavedPlace place({
+  String name = 'Café',
+  Coordinates? point = const Coordinates(38.7, -9.1),
+}) => SavedPlace(
+  id: placeId(),
+  name: name,
+  kind: PlaceKind.food,
+  point: point,
+  address: 'Lisboa, Portugal',
+);
 
 void main() {
   test('validação, distância esférica, antimeridiano e URI segura', () {
-    expect(Coordinates.parse('38,7','-9,1')?.latitude,38.7);
-    expect(Coordinates.parse('NaN','0'),isNull);
-    expect(Coordinates.parse('91','0'),isNull);
-    expect(const Coordinates(90,0).mapSupported,isFalse);
-    expect(distanceKm(const Coordinates(0,0),const Coordinates(0,1)),closeTo(111.195,0.01));
-    expect(distanceKm(const Coordinates(0,179),const Coordinates(0,-179)),closeTo(222.39,0.02));
-    expect(distanceKm(const Coordinates(1,1),const Coordinates(1,1)),0);
-    final cafe=place();
-    expect(cafe.validate(),isNull);
-    expect(filterPlaces([cafe],'cafe').single.id,cafe.id);
-    final uri=directionsUri(cafe);
-    expect(uri.host,'www.google.com');
-    expect(uri.path,'/maps/dir/');
-    expect(uri.queryParameters['destination'],'38.700000, -9.100000');
-    final plain=place(name:'Café & chá',point:null);
-    expect(directionsUri(plain).queryParameters['destination'],'Lisboa, Portugal');
-    expect(externalSearchUri('A & B').queryParameters['query'],'A & B');
+    expect(Coordinates.parse('38,7', '-9,1')?.latitude, 38.7);
+    expect(Coordinates.parse('NaN', '0'), isNull);
+    expect(Coordinates.parse('91', '0'), isNull);
+    expect(const Coordinates(90, 0).mapSupported, isFalse);
+    expect(
+      distanceKm(const Coordinates(0, 0), const Coordinates(0, 1)),
+      closeTo(111.195, 0.01),
+    );
+    expect(
+      distanceKm(const Coordinates(0, 179), const Coordinates(0, -179)),
+      closeTo(222.39, 0.02),
+    );
+    expect(distanceKm(const Coordinates(1, 1), const Coordinates(1, 1)), 0);
+    final cafe = place();
+    expect(cafe.validate(), isNull);
+    expect(filterPlaces([cafe], 'cafe').single.id, cafe.id);
+    final uri = directionsUri(cafe);
+    expect(uri.host, 'www.google.com');
+    expect(uri.path, '/maps/dir/');
+    expect(uri.queryParameters['destination'], '38.700000, -9.100000');
+    final plain = place(name: 'Café & chá', point: null);
+    expect(
+      directionsUri(plain).queryParameters['destination'],
+      'Lisboa, Portugal',
+    );
+    expect(externalSearchUri('A & B').queryParameters['query'], 'A & B');
   });
 
-  test('lugares e vínculos independentes, exclusão preserva atividade e wishlist', () async {
-    final db=LocalDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    final first=(await db.saveTrip(trip)).id!;
-    final second=(await db.saveTrip(trip)).id!;
-    final a=await db.saveActivity(ItineraryActivity(tripId:first,day:'2027-07-01',title:'Museu',kind:ActivityKind.attraction));
-    final p=place();
-    await db.savePlace(p,editing:false);
-    await db.savePlace(p.withFavorite(true),editing:true);
-    expect((await db.listPlaces()).single.favorite,isTrue);
-    await db.linkTripPlace(first,p.id,true);
-    await db.linkTripPlace(first,p.id,true);
-    expect(await db.listTripPlaces(first),[p.id]);
-    expect(await db.listTripPlaces(second),isEmpty);
-    await db.linkActivityPin(first,a.id!,p.id);
-    expect((await db.listActivityPins(first)).single.placeId,p.id);
-    await expectLater(db.linkActivityPin(second,a.id!,p.id),throwsStateError);
-    await db.deletePlace(p.id);
-    expect(await db.listActivityPins(first),isEmpty);
-    expect(await db.listTripPlaces(first),isEmpty);
-    expect((await db.listActivities(first)).single.id,a.id);
-    final next=place(name:'Outro');
-    await db.savePlace(next,editing:false);
-    await db.linkTripPlace(first,next.id,true);
-    await db.linkActivityPin(first,a.id!,next.id);
-    await db.deleteActivity(first,a.id!);
-    expect(await db.listActivityPins(first),isEmpty);
-    await db.deleteTrip(first);
-    expect(await db.listTripPlaces(first),isEmpty);
-    expect((await db.listPlaces()).single.id,next.id);
-  });
+  test(
+    'lugares e vínculos independentes, exclusão preserva atividade e wishlist',
+    () async {
+      final db = LocalDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final first = (await db.saveTrip(trip)).id!;
+      final second = (await db.saveTrip(trip)).id!;
+      final a = await db.saveActivity(
+        ItineraryActivity(
+          tripId: first,
+          day: '2027-07-01',
+          title: 'Museu',
+          kind: ActivityKind.attraction,
+        ),
+      );
+      final p = place();
+      await db.savePlace(p, editing: false);
+      await db.savePlace(p.withFavorite(true), editing: true);
+      expect((await db.listPlaces()).single.favorite, isTrue);
+      await db.linkTripPlace(first, p.id, true);
+      await db.linkTripPlace(first, p.id, true);
+      expect(await db.listTripPlaces(first), [p.id]);
+      expect(await db.listTripPlaces(second), isEmpty);
+      await db.linkActivityPin(first, a.id!, p.id);
+      expect((await db.listActivityPins(first)).single.placeId, p.id);
+      await expectLater(
+        db.linkActivityPin(second, a.id!, p.id),
+        throwsStateError,
+      );
+      await db.deletePlace(p.id);
+      expect(await db.listActivityPins(first), isEmpty);
+      expect(await db.listTripPlaces(first), isEmpty);
+      expect((await db.listActivities(first)).single.id, a.id);
+      final next = place(name: 'Outro');
+      await db.savePlace(next, editing: false);
+      await db.linkTripPlace(first, next.id, true);
+      await db.linkActivityPin(first, a.id!, next.id);
+      await db.deleteActivity(first, a.id!);
+      expect(await db.listActivityPins(first), isEmpty);
+      await db.deleteTrip(first);
+      expect(await db.listTripPlaces(first), isEmpty);
+      expect((await db.listPlaces()).single.id, next.id);
+    },
+  );
 
-  test('cache por consulta, validade, offline e limite de 100 buscas', () async {
-    final db=LocalDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    final bridge=TestPlacesBridge();
-    final repository=PlaceSearchRepository(db,bridge);
-    final now=DateTime.utc(2027,1,1);
-    final first=await repository.search(' Lisboa ',now:now);
-    expect(first.cached,isFalse);
-    expect(first.matches.single.name,'Museu');
-    final second=await repository.search('lisboa',now:now);
-    expect(second.cached,isTrue);
-    expect(bridge.calls,1);
-    bridge.offline=true;
-    final stale=await repository.search('lisboa',now:now.add(const Duration(days:8)));
-    expect(stale.stale,isTrue);
-    expect(stale.matches.single.name,'Museu');
-    for(var i=0;i<101;i++){
-      await db.savePlaceSearch('query-$i',PlaceSearchCache(now.add(Duration(minutes:i)),const[]));
-    }
-    expect(await db.loadPlaceSearch('query-0'),isNull);
-    expect(await db.loadPlaceSearch('query-100'),isNotNull);
-    await db.clearPlaceSearch();
-    expect(await db.loadPlaceSearch('query-100'),isNull);
-  });
+  test(
+    'cache por consulta, validade, offline e limite de 100 buscas',
+    () async {
+      final db = LocalDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final bridge = TestPlacesBridge();
+      final repository = PlaceSearchRepository(db, bridge);
+      final now = DateTime.utc(2027, 1, 1);
+      final first = await repository.search(' Lisboa ', now: now);
+      expect(first.cached, isFalse);
+      expect(first.matches.single.name, 'Museu');
+      final second = await repository.search('lisboa', now: now);
+      expect(second.cached, isTrue);
+      expect(bridge.calls, 1);
+      bridge.offline = true;
+      final stale = await repository.search(
+        'lisboa',
+        now: now.add(const Duration(days: 8)),
+      );
+      expect(stale.stale, isTrue);
+      expect(stale.matches.single.name, 'Museu');
+      for (var i = 0; i < 101; i++) {
+        await db.savePlaceSearch(
+          'query-$i',
+          PlaceSearchCache(now.add(Duration(minutes: i)), const []),
+        );
+      }
+      expect(await db.loadPlaceSearch('query-0'), isNull);
+      expect(await db.loadPlaceSearch('query-100'), isNotNull);
+      await db.clearPlaceSearch();
+      expect(await db.loadPlaceSearch('query-100'), isNull);
+    },
+  );
 
-  test('migração v7 preserva cofre, mala individual, rascunho e orçamento', () async {
-    final dir=await Directory.systemTemp.createTemp('places-v7');
-    final file=File('${dir.path}/db.sqlite');
-    final covers=Directory('${dir.path}/covers');
-    final legacy=LegacyV7Database(NativeDatabase(file),coverDirectory:covers);
-    final id=(await legacy.saveTrip(trip)).id!;
-    await legacy.save(const Preferences(welcomed:true,appearance:Appearance.night));
-    final bagId=packingId();
-    await legacy.saveAllowance(id,BagAllowance(traveler:packingSelf,bag:BagKind.checked,id:bagId,name:'Mala azul',limitGrams:23000));
-    final item=PackingItem(id:packingId(),name:'Camisa',traveler:packingSelf,category:PackingCategory.clothing,bag:BagKind.checked,bagId:bagId);
-    await legacy.savePacking(id,item,editing:false);
-    final draftKey=packingTripDraftKey(id,'item/new');
-    await legacy.savePackingDraft(draftKey,{'name':'Rascunho'});
-    await legacy.saveFinance(FinanceEntry(tripId:id,kind:FinanceKind.budget,currency:'BRL',title:'Limite',amount:10000));
-    final bytes=Uint8List(60)..fillRange(0,60,137);
-    bytes[0]=1;
-    final envelope=VaultEnvelope(vaultId(),bytes);
-    await legacy.saveReservation(id,envelope,editing:false);
-    await legacy.close();
-    var db=LocalDatabase(NativeDatabase(file),coverDirectory:covers);
-    try{
-      expect((await db.load()).appearance,Appearance.night);
-      expect((await db.listPacking(id)).single.bagId,bagId);
-      expect((await db.listAllowances(id)).single.name,'Mala azul');
-      expect((await db.loadPackingDraft(draftKey))?['name'],'Rascunho');
-      expect((await db.listFinance(id)).single.amount,10000);
-      expect((await db.listReservations(id)).single.bytes,bytes);
-      final p=place();
-      await db.savePlace(p,editing:false);
-      await db.linkTripPlace(id,p.id,true);
-      await db.close();
-      db=LocalDatabase(NativeDatabase(file),coverDirectory:covers);
-      expect((await db.listPlaces()).single.id,p.id);
-      expect(await db.listTripPlaces(id),[p.id]);
-      expect((await db.listPacking(id)).single.id,item.id);
-    }finally{
-      await db.close();
-      await dir.delete(recursive:true);
-    }
-  });
+  test(
+    'migração v7 preserva cofre, mala individual, rascunho e orçamento',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('places-v7');
+      final file = File('${dir.path}/db.sqlite');
+      final covers = Directory('${dir.path}/covers');
+      final legacy = LegacyV7Database(
+        NativeDatabase(file),
+        coverDirectory: covers,
+      );
+      final id = (await legacy.saveTrip(trip)).id!;
+      await legacy.save(
+        const Preferences(welcomed: true, appearance: Appearance.night),
+      );
+      final bagId = packingId();
+      await legacy.saveAllowance(
+        id,
+        BagAllowance(
+          traveler: packingSelf,
+          bag: BagKind.checked,
+          id: bagId,
+          name: 'Mala azul',
+          limitGrams: 23000,
+        ),
+      );
+      final item = PackingItem(
+        id: packingId(),
+        name: 'Camisa',
+        traveler: packingSelf,
+        category: PackingCategory.clothing,
+        bag: BagKind.checked,
+        bagId: bagId,
+      );
+      await legacy.savePacking(id, item, editing: false);
+      final draftKey = packingTripDraftKey(id, 'item/new');
+      await legacy.savePackingDraft(draftKey, {'name': 'Rascunho'});
+      await legacy.saveFinance(
+        FinanceEntry(
+          tripId: id,
+          kind: FinanceKind.budget,
+          currency: 'BRL',
+          title: 'Limite',
+          amount: 10000,
+        ),
+      );
+      final bytes = Uint8List(60)..fillRange(0, 60, 137);
+      bytes[0] = 1;
+      final envelope = VaultEnvelope(vaultId(), bytes);
+      await legacy.saveReservation(id, envelope, editing: false);
+      await legacy.close();
+      var db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+      try {
+        expect((await db.load()).appearance, Appearance.night);
+        expect((await db.listPacking(id)).single.bagId, bagId);
+        expect((await db.listAllowances(id)).single.name, 'Mala azul');
+        expect((await db.loadPackingDraft(draftKey))?['name'], 'Rascunho');
+        expect((await db.listFinance(id)).single.amount, 10000);
+        expect((await db.listReservations(id)).single.bytes, bytes);
+        final p = place();
+        await db.savePlace(p, editing: false);
+        await db.linkTripPlace(id, p.id, true);
+        await db.close();
+        db = LocalDatabase(NativeDatabase(file), coverDirectory: covers);
+        expect((await db.listPlaces()).single.id, p.id);
+        expect(await db.listTripPlaces(id), [p.id]);
+        expect((await db.listPacking(id)).single.id, item.id);
+      } finally {
+        await db.close();
+        await dir.delete(recursive: true);
+      }
+    },
+  );
 }

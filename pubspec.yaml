@@ -27,6 +27,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/nana_viajante.svg
+    - assets/places/
   fonts:
     - family: PhosphorRegularViagens
       fonts:

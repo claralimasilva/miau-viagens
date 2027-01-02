@@ -495,9 +495,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       onPacking: widget.trips is PackingStore
                           ? _openPacking
                           : null,
-                      onPlaces: widget.trips is PlaceStore
-                          ? _openPlaces
-                          : null,
+                      onPlaces: widget.trips is PlaceStore ? _openPlaces : null,
                     ),
                   if (widget.trips is PlaceStore)
                     PlacesPage(
