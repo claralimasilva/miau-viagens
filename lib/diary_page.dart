@@ -1248,57 +1248,74 @@ class _DiaryDetailState extends State<_DiaryDetail> {
             ],
             if (_photos?.isEmpty == true)
               const Text('Nenhuma foto nesta memória.'),
-            LayoutBuilder(builder: (context, box) {
-              final columns = MediaQuery.textScalerOf(context).scale(14) > 20 ? 1 : box.maxWidth >= 500 ? 3 : 2;
-              final width = (box.maxWidth - (columns - 1) * 8) / columns;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final photo in _photos ?? <DiaryPhoto>[])
-                    SizedBox(
-                      key: ValueKey(photo.id),
-                      width: width,
-                      child: Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          children: [
-                            Semantics(
-                              button: true,
-                              label: 'Ampliar fotografia',
-                              child: InkWell(
-                                onTap: _busy ? null : () => _view(photo),
-                                child: SizedBox(
-                                  height: 144,
-                                  width: double.infinity,
-                                  child: Image.memory(photo.thumbnail, fit: BoxFit.contain,
-                                    excludeFromSemantics: true,
-                                    errorBuilder: (_, _, _) => const Center(child: Text('Miniatura indisponível'))),
+            LayoutBuilder(
+              builder: (context, box) {
+                final columns = MediaQuery.textScalerOf(context).scale(14) > 20
+                    ? 1
+                    : box.maxWidth >= 500
+                    ? 3
+                    : 2;
+                final width = (box.maxWidth - (columns - 1) * 8) / columns;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final photo in _photos ?? <DiaryPhoto>[])
+                      SizedBox(
+                        key: ValueKey(photo.id),
+                        width: width,
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            children: [
+                              Semantics(
+                                button: true,
+                                label: 'Ampliar fotografia',
+                                child: InkWell(
+                                  onTap: _busy ? null : () => _view(photo),
+                                  child: SizedBox(
+                                    height: 144,
+                                    width: double.infinity,
+                                    child: Image.memory(
+                                      photo.thumbnail,
+                                      fit: BoxFit.contain,
+                                      excludeFromSemantics: true,
+                                      errorBuilder: (_, _, _) => const Center(
+                                        child: Text('Miniatura indisponível'),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                            PopupMenuButton<String>(
-                              enabled: !_busy,
-                              tooltip: 'Opções da fotografia',
-                              onSelected: (value) {
-                                if (value == 'share') {
-                                  _share(photo);
-                                } else {
-                                  _removePhoto(photo);
-                                }
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(value: 'share', child: Text('Compartilhar foto')),
-                                PopupMenuItem(value: 'delete', child: Text('Excluir foto')),
-                              ],
-                            ),
-                          ],
+                              PopupMenuButton<String>(
+                                enabled: !_busy,
+                                tooltip: 'Opções da fotografia',
+                                onSelected: (value) {
+                                  if (value == 'share') {
+                                    _share(photo);
+                                  } else {
+                                    _removePhoto(photo);
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'share',
+                                    child: Text('Compartilhar foto'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('Excluir foto'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              );
-            }),
+                  ],
+                );
+              },
+            ),
             TextButton(
               onPressed: _busy ? null : _delete,
               child: const Text('Excluir memória'),

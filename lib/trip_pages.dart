@@ -88,20 +88,32 @@ class TripSummary extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TripCover(style: trip.coverStyle, image: trip.cover, height: highlight ? 140 : 88),
+            TripCover(
+              style: trip.coverStyle,
+              image: trip.cover,
+              height: highlight ? 140 : 88,
+            ),
             const SizedBox(height: 12),
             Text(trip.title, style: theme.textTheme.titleLarge),
             Text('${trip.destination}, ${trip.country}'),
             const SizedBox(height: 8),
             Text(trip.status.label, style: theme.textTheme.labelLarge),
-            Text(trip.start == null ? 'Datas a definir' : '${formatDate(trip.start)} a ${formatDate(trip.end)}'),
+            Text(
+              trip.start == null
+                  ? 'Datas a definir'
+                  : '${formatDate(trip.start)} a ${formatDate(trip.end)}',
+            ),
             if (trip.status.active && trip.start != null)
               Text(countdown(trip, today), style: theme.textTheme.titleMedium),
             if (trip.coverUnavailable)
               const Text('Capa indisponível. Dados preservados.'),
-            if (highlight && packingProgress != null && packingProgress!.total > 0) ...[
+            if (highlight &&
+                packingProgress != null &&
+                packingProgress!.total > 0) ...[
               const SizedBox(height: 8),
-              Text('Bagagem: ${packingProgress!.packed}/${packingProgress!.total} unidades'),
+              Text(
+                'Bagagem: ${packingProgress!.packed}/${packingProgress!.total} unidades',
+              ),
               LinearProgressIndicator(value: packingProgress!.fraction),
             ],
             const SizedBox(height: 12),
@@ -194,7 +206,10 @@ class _TripHubPageState extends State<TripHubPage> {
                 tooltip: 'Mais opções da viagem',
                 onSelected: (_) => _open(share),
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'share', child: Text('Compartilhar viagem')),
+                  PopupMenuItem(
+                    value: 'share',
+                    child: Text('Compartilhar viagem'),
+                  ),
                 ],
               ),
           ],
@@ -203,7 +218,11 @@ class _TripHubPageState extends State<TripHubPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              TripCover(style: _trip.coverStyle, image: _trip.cover, height: 144),
+              TripCover(
+                style: _trip.coverStyle,
+                image: _trip.cover,
+                height: 144,
+              ),
               const SizedBox(height: 12),
               Text(_trip.title, style: theme.textTheme.headlineSmall),
               Text('${_trip.destination}, ${_trip.country}'),
@@ -212,45 +231,68 @@ class _TripHubPageState extends State<TripHubPage> {
               if (_trip.start != null) ...[
                 Text('${formatDate(_trip.start)} a ${formatDate(_trip.end)}'),
                 if (_trip.status.active)
-                  Text(countdown(_trip, DateTime.now()), style: theme.textTheme.titleLarge),
+                  Text(
+                    countdown(_trip, DateTime.now()),
+                    style: theme.textTheme.titleLarge,
+                  ),
               ] else
                 const Text('Datas a definir'),
               if (_trip.coverUnavailable)
                 const Text('Capa indisponível. Dados preservados.'),
               const SizedBox(height: 12),
               if (travel != null && _trip.status == TripStatus.underway) ...[
-                FilledButton(onPressed: _opening ? null : () => _open(travel), child: const Text('Modo viagem')),
+                FilledButton(
+                  onPressed: _opening ? null : () => _open(travel),
+                  child: const Text('Modo viagem'),
+                ),
                 const SizedBox(height: 12),
               ],
               Text('Organizar viagem', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),
-              LayoutBuilder(builder: (context, box) {
-                final scale = MediaQuery.textScalerOf(context).scale(14);
-                final columns = scale > 20 ? 1 : box.maxWidth >= 480 ? 3 : 2;
-                final width = (box.maxWidth - (columns - 1) * 8) / columns;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final action in widget.actions)
-                      SizedBox(width: width, child: OutlinedButton(
-                        onPressed: _opening ? null : () => _open(action.open),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 76), padding: const EdgeInsets.all(12)),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(action.icon, size: 24),
-                            const SizedBox(height: 8),
-                            Text(action.label, textAlign: TextAlign.center),
-                          ],
+              LayoutBuilder(
+                builder: (context, box) {
+                  final scale = MediaQuery.textScalerOf(context).scale(14);
+                  final columns = scale > 20
+                      ? 1
+                      : box.maxWidth >= 480
+                      ? 3
+                      : 2;
+                  final width = (box.maxWidth - (columns - 1) * 8) / columns;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final action in widget.actions)
+                        SizedBox(
+                          width: width,
+                          child: OutlinedButton(
+                            onPressed: _opening
+                                ? null
+                                : () => _open(action.open),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 76),
+                              padding: const EdgeInsets.all(12),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(action.icon, size: 24),
+                                const SizedBox(height: 8),
+                                Text(action.label, textAlign: TextAlign.center),
+                              ],
+                            ),
+                          ),
                         ),
-                      )),
-                  ],
-                );
-              }),
+                    ],
+                  );
+                },
+              ),
               if (travel != null && _trip.status != TripStatus.underway) ...[
                 const SizedBox(height: 12),
-                OutlinedButton(onPressed: _opening ? null : () => _open(travel), child: const Text('Modo viagem')),
+                OutlinedButton(
+                  onPressed: _opening ? null : () => _open(travel),
+                  child: const Text('Modo viagem'),
+                ),
               ],
               const SizedBox(height: 12),
               ExpansionTile(
@@ -259,7 +301,9 @@ class _TripHubPageState extends State<TripHubPage> {
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_trip.kind.label),
-                  Text(_trip.companions.isEmpty ? 'Viagem solo' : 'Acompanhantes'),
+                  Text(
+                    _trip.companions.isEmpty ? 'Viagem solo' : 'Acompanhantes',
+                  ),
                   for (final name in _trip.companions) Text(name),
                 ],
               ),
@@ -355,13 +399,17 @@ class _TripsPageState extends State<TripsPage> {
                   runSpacing: 8,
                   children: [
                     ChoiceChip(
-                      label: Text('Todas (${widget.trips.where((t) => normalizedSearch('${t.title} ${t.destination} ${t.country}').contains(query)).length})'),
+                      label: Text(
+                        'Todas (${widget.trips.where((t) => normalizedSearch('${t.title} ${t.destination} ${t.country}').contains(query)).length})',
+                      ),
                       selected: _filter == null,
                       onSelected: (_) => setState(() => _filter = null),
                     ),
                     for (final status in TripStatus.values)
                       ChoiceChip(
-                        label: Text('${status.label} (${widget.trips.where((t) => t.status == status && normalizedSearch('${t.title} ${t.destination} ${t.country}').contains(query)).length})'),
+                        label: Text(
+                          '${status.label} (${widget.trips.where((t) => t.status == status && normalizedSearch('${t.title} ${t.destination} ${t.country}').contains(query)).length})',
+                        ),
                         selected: _filter == status,
                         onSelected: (selected) =>
                             setState(() => _filter = selected ? status : null),
@@ -382,7 +430,6 @@ class _TripsPageState extends State<TripsPage> {
             trip: trip,
             today: widget.today,
             onOpen: () => widget.onOpen(trip),
-
           ),
         );
       },

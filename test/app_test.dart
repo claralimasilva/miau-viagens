@@ -118,11 +118,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('cartão abre central de leitura e edição preserva a viagem', (tester) async {
+  testWidgets('cartão abre central de leitura e edição preserva a viagem', (
+    tester,
+  ) async {
     final store = FakeStore();
     store.value = const Preferences(welcomed: true);
-    store.trips.add(const Trip(id: 1, title: 'Férias', destination: 'Lisboa', country: 'Portugal', kind: TripKind.international, status: TripStatus.planning, start: '2099-06-01', end: '2099-06-10'));
-    await tester.pumpWidget(ViagensApp(store: store, initial: store.value, trips: store));
+    store.trips.add(
+      const Trip(
+        id: 1,
+        title: 'Férias',
+        destination: 'Lisboa',
+        country: 'Portugal',
+        kind: TripKind.international,
+        status: TripStatus.planning,
+        start: '2099-06-01',
+        end: '2099-06-10',
+      ),
+    );
+    await tester.pumpWidget(
+      ViagensApp(store: store, initial: store.value, trips: store),
+    );
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('trip-open-1'));
     await tester.ensureVisible(open);

@@ -391,7 +391,11 @@ class _ItineraryPageState extends State<ItineraryPage>
                             index: index,
                             child: const Tooltip(
                               message: 'Arrastar para reordenar',
-                              child: SizedBox(width: 48, height: 48, child: Icon(Icons.drag_handle)),
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(Icons.drag_handle),
+                              ),
                             ),
                           ),
                           TextButton(

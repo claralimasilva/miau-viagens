@@ -656,9 +656,18 @@ class _TravelPageState extends State<TravelPage> with WidgetsBindingObserver {
                   : 'Fuso da viagem: $_zone',
             ),
             if (_zone == null)
-              TextButton(onPressed: _busy ? null : _setZone, child: const Text('Configurar fuso')),
+              TextButton(
+                onPressed: _busy ? null : _setZone,
+                child: const Text('Configurar fuso'),
+              ),
             if (_zone != null)
-              Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _busy ? null : _setZone, child: const Text('Alterar fuso'))),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _busy ? null : _setZone,
+                  child: const Text('Alterar fuso'),
+                ),
+              ),
             if (_busy) const LinearProgressIndicator(),
             if (_error != null) ...[
               Text(_error!),

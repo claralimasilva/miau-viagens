@@ -363,68 +363,68 @@ class _PassportPageState extends State<PassportPage> {
                 key: const PageStorageKey('passport-retrospective'),
                 title: const Text('Estatísticas do período'),
                 children: [
-              LayoutBuilder(
-                builder: (context, box) {
-                  final width = box.maxWidth < 260 || MediaQuery.textScalerOf(context).scale(14) > 20
-                      ? box.maxWidth
-                      : (box.maxWidth - 8) / 2;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final metric in [
-                        ('Países visitados', stats.countries),
-                        ('Estados/regiões informados', stats.regions),
-                        ('Cidades visitadas', stats.cities),
-                        ('Carimbos', stats.visits.length),
-                        ('Dias com visitas registradas', stats.days),
-                        ('Viagens com carimbos', stats.trips),
-                        ('Viagens concluídas', completed),
-                      ])
-                        SizedBox(
-                          width: width,
-                          child: _metric(metric.$1, metric.$2),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              const Text(
-                'Viagens concluídas são contadas pelo ano de término; as visitas, pela data de cada carimbo. Nomes e regiões são informados por você.',
-              ),
-
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final width =
+                          box.maxWidth < 260 ||
+                              MediaQuery.textScalerOf(context).scale(14) > 20
+                          ? box.maxWidth
+                          : (box.maxWidth - 8) / 2;
+                      return Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final metric in [
+                            ('Países visitados', stats.countries),
+                            ('Estados/regiões informados', stats.regions),
+                            ('Cidades visitadas', stats.cities),
+                            ('Carimbos', stats.visits.length),
+                            ('Dias com visitas registradas', stats.days),
+                            ('Viagens com carimbos', stats.trips),
+                            ('Viagens concluídas', completed),
+                          ])
+                            SizedBox(
+                              width: width,
+                              child: _metric(metric.$1, metric.$2),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  const Text(
+                    'Viagens concluídas são contadas pelo ano de término; as visitas, pela data de cada carimbo. Nomes e regiões são informados por você.',
+                  ),
                 ],
               ),
               ExpansionTile(
                 key: const PageStorageKey('passport-awards'),
                 title: const Text('Conquistas de todas as viagens'),
                 children: [
-              for (final award in passportAwards(all))
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          award.earned
-                              ? 'Conquistado · ${award.title}'
-                              : award.title,
-                          style: Theme.of(context).textTheme.titleMedium,
+                  for (final award in passportAwards(all))
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              award.earned
+                                  ? 'Conquistado · ${award.title}'
+                                  : award.title,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(award.description),
+                            const SizedBox(height: 6),
+                            LinearProgressIndicator(
+                              value: (award.progress / award.target)
+                                  .clamp(0.0, 1.0)
+                                  .toDouble(),
+                            ),
+                            Text('${award.progress} / ${award.target}'),
+                          ],
                         ),
-                        Text(award.description),
-                        const SizedBox(height: 6),
-                        LinearProgressIndicator(
-                          value: (award.progress / award.target)
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
-                        ),
-                        Text('${award.progress} / ${award.target}'),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-
                 ],
               ),
               if (_widgetAvailable) ...[

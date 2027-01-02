@@ -522,8 +522,15 @@ class _PlacesPageState extends State<PlacesPage> {
           ExpansionTile(
             title: const Text('Opções de busca e mapa'),
             children: [
-              const Text('Lugares salvos ficam offline. O mapa-base depende da conexão e do cache.'),
-              TextButton(onPressed: _busy ? null : () => _write(widget.store.clearPlaceSearch), child: const Text('Limpar histórico de buscas em cache')),
+              const Text(
+                'Lugares salvos ficam offline. O mapa-base depende da conexão e do cache.',
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _write(widget.store.clearPlaceSearch),
+                child: const Text('Limpar histórico de buscas em cache'),
+              ),
             ],
           ),
           if (visible.isEmpty)

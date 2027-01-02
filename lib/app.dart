@@ -680,21 +680,41 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final store = widget.trips;
     try {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => TripHubPage(
-          trip: trip,
-          latest: () => _trips?.where((t) => t.id == trip.id).firstOrNull,
-          edit: _edit,
-          actions: [
-            if (store is ItineraryStore) TripHubAction('Roteiro', Icons.calendar_today_outlined, _openItinerary),
-            if (store is FinanceStore) TripHubAction('Orçamento', Icons.account_balance_wallet_outlined, _openFinance),
-            if (store is ReservationStore) TripHubAction('Reservas', Icons.confirmation_number_outlined, _openReservations),
-            if (store is PackingStore) TripHubAction('Bagagem', _icons[1], _openPacking),
-            if (store is PlaceStore) TripHubAction('Lugares', _icons[2], _openPlaces),
-            if (store is DiaryStore) TripHubAction('Memórias', _icons[3], _openDiary),
-          ],
-          travel: store is TravelModeStore ? _openTravel : null,
-          share: store is CollaborationStore ? _openCollaboration : null,
-        )),
+        MaterialPageRoute(
+          builder: (_) => TripHubPage(
+            trip: trip,
+            latest: () => _trips?.where((t) => t.id == trip.id).firstOrNull,
+            edit: _edit,
+            actions: [
+              if (store is ItineraryStore)
+                TripHubAction(
+                  'Roteiro',
+                  Icons.calendar_today_outlined,
+                  _openItinerary,
+                ),
+              if (store is FinanceStore)
+                TripHubAction(
+                  'Orçamento',
+                  Icons.account_balance_wallet_outlined,
+                  _openFinance,
+                ),
+              if (store is ReservationStore)
+                TripHubAction(
+                  'Reservas',
+                  Icons.confirmation_number_outlined,
+                  _openReservations,
+                ),
+              if (store is PackingStore)
+                TripHubAction('Bagagem', _icons[1], _openPacking),
+              if (store is PlaceStore)
+                TripHubAction('Lugares', _icons[2], _openPlaces),
+              if (store is DiaryStore)
+                TripHubAction('Memórias', _icons[3], _openDiary),
+            ],
+            travel: store is TravelModeStore ? _openTravel : null,
+            share: store is CollaborationStore ? _openCollaboration : null,
+          ),
+        ),
       );
     } finally {
       _hubOpen = false;
@@ -959,7 +979,9 @@ class _Settings extends StatelessWidget {
                     Appearance.night => 'Noturno',
                   },
                   selected: preferences.appearance == mode,
-                  onPressed: saving ? null : () => onChange(preferences.copyWith(appearance: mode)),
+                  onPressed: saving
+                      ? null
+                      : () => onChange(preferences.copyWith(appearance: mode)),
                 ),
               ),
             const Text('Paleta'),
@@ -969,7 +991,10 @@ class _Settings extends StatelessWidget {
                 child: _Choice(
                   label: value.label,
                   selected: palette == value,
-                  onPressed: saving ? null : () => onChange(preferences.copyWith(palette: value.name)),
+                  onPressed: saving
+                      ? null
+                      : () =>
+                            onChange(preferences.copyWith(palette: value.name)),
                 ),
               ),
           ],
@@ -982,9 +1007,19 @@ class _Settings extends StatelessWidget {
           children: const [CoverCloudSettings()],
         ),
         if (onBackup != null)
-          ListTile(leading: const Icon(Icons.storage_outlined), title: const Text('Backup e restauração'), trailing: const Icon(Icons.chevron_right), onTap: onBackup),
+          ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: const Text('Backup e restauração'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onBackup,
+          ),
         if (onIntegrations != null)
-          ListTile(leading: const Icon(Icons.extension_outlined), title: const Text('Integrações'), trailing: const Icon(Icons.chevron_right), onTap: onIntegrations),
+          ListTile(
+            leading: const Icon(Icons.extension_outlined),
+            title: const Text('Integrações'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onIntegrations,
+          ),
         ExpansionTile(
           key: const PageStorageKey('settings-updates'),
           leading: const Icon(Icons.system_update_outlined),

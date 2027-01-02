@@ -378,7 +378,10 @@ class _BackupPageState extends State<BackupPage> {
             if (_message != null)
               Semantics(liveRegion: true, child: Text(_message!)),
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: _busy ? null : () => _import(), child: const Text('Restaurar arquivo existente')),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _import(),
+              child: const Text('Restaurar arquivo existente'),
+            ),
             const SizedBox(height: 12),
             Text('Exportar', style: Theme.of(context).textTheme.titleLarge),
             Text('${_selected.length} viagem(ns) selecionada(s)'),
