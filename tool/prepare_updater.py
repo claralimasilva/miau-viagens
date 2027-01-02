@@ -19,6 +19,8 @@ if "android.permission.INTERNET" not in text:
 permissions += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
 permissions += '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n'
 permissions += '    <uses-permission android:name="android.permission.CAMERA" />\n'
+permissions += '    <uses-permission android:name="android.permission.READ_CALENDAR" />\n'
+permissions += '    <uses-permission android:name="android.permission.WRITE_CALENDAR" />\n'
 permissions += '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
 permissions += '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n'
 permissions += '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
@@ -110,6 +112,7 @@ class MainActivity : FlutterActivity() {
     private var vault: VaultBridge? = null
     private var places: PlacesBridge? = null
     private var travel: TravelBridge? = null
+    private var calendarSync: CalendarSyncBridge? = null
     private var collaborationBackground: CollaborationBackgroundBridge? = null
     private var collaborationCipher: CollaborationCipherBridge? = null
     private var diaryCipher: DiaryCipherBridge? = null
@@ -140,6 +143,7 @@ class MainActivity : FlutterActivity() {
         vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         places = PlacesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         travel = TravelBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        calendarSync = CalendarSyncBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         collaborationCipher = CollaborationCipherBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         collaborationBackground = CollaborationBackgroundBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         DiaryShare(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -177,12 +181,14 @@ class MainActivity : FlutterActivity() {
         diaryPhotos?.destroy()
         diaryPdf?.destroy()
         travel?.destroy()
+        calendarSync?.destroy()
         places?.destroy()
         vault?.destroy()
         super.onDestroy()
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (collaborationBackground?.permissionResult(requestCode) == true) return
+        if (calendarSync?.permissionResult(requestCode) == true) return
         if (travel?.permissionResult(requestCode) == true) return
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
@@ -203,6 +209,7 @@ class MainActivity : FlutterActivity() {
 java_dir = main / "java/br/com/miau/viagens"
 java_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "ApkUpdater.java", java_dir / "ApkUpdater.java")
+shutil.copy2(root / "android-overlay/calendar/CalendarSyncBridge.java", java_dir / "CalendarSyncBridge.java")
 shutil.copy2(root / "android-overlay/covers/CoverPicker.java", java_dir / "CoverPicker.java")
 shutil.copy2(root / "android-overlay/finance/StatementPicker.java", java_dir / "StatementPicker.java")
 for name in ("VaultBridge.java", "VaultQr.java", "VaultQrCaptureActivity.java", "VaultUrlImport.java"):

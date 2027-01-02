@@ -16,31 +16,43 @@ class _CoverCloudSettingsState extends State<CoverCloudSettings>
     with WidgetsBindingObserver {
   final cloud = CoverCloud.instance;
   String? _accountError;
-  Never _unsupported() => throw const MiauAccountFailure(MiauAccountError.actionUnavailable);
-  late final _account = MiauAccountController(MiauAccountHooks(
-    readSession: () async {
-      final id = cloud.owner;
-      return id == null ? null : MiauAccountIdentity(id: id, email: cloud.email);
-    },
-    signIn: (_, _) async => _unsupported(),
-    signUp: (_, _) async => _unsupported(),
-    confirmSignup: (_, _) async => _unsupported(),
-    resendSignup: (_) async => _unsupported(),
-    requestRecovery: (_) async => _unsupported(),
-    resetPassword: (_, _, _) async => _unsupported(),
-    signOut: cloud.signOut,
-    browser: MiauAccountBrowserHooks(begin: cloud.beginLogin, complete: cloud.completeLogin, cancel: cloud.cancelLogin),
-  ));
+  Never _unsupported() =>
+      throw const MiauAccountFailure(MiauAccountError.actionUnavailable);
+  late final _account = MiauAccountController(
+    MiauAccountHooks(
+      readSession: () async {
+        final id = cloud.owner;
+        return id == null
+            ? null
+            : MiauAccountIdentity(id: id, email: cloud.email);
+      },
+      signIn: (_, _) async => _unsupported(),
+      signUp: (_, _) async => _unsupported(),
+      confirmSignup: (_, _) async => _unsupported(),
+      resendSignup: (_) async => _unsupported(),
+      requestRecovery: (_) async => _unsupported(),
+      resetPassword: (_, _, _) async => _unsupported(),
+      signOut: cloud.signOut,
+      browser: MiauAccountBrowserHooks(
+        begin: cloud.beginLogin,
+        complete: cloud.completeLogin,
+        cancel: cloud.cancelLogin,
+      ),
+    ),
+  );
   Future<void> _login() async {
     final uri = await _account.beginBrowserSignIn();
     await cloud.openLogin(uri);
   }
+
   Future<void> _logout() async {
     await _account.signOut();
   }
+
   Future<void> _guest() async {
     await _account.continueAsGuest();
   }
+
   static const _channel = MethodChannel('br.com.miau.viagens/cover-account');
   @override
   void initState() {
@@ -75,13 +87,22 @@ class _CoverCloudSettingsState extends State<CoverCloudSettings>
     } on CoverCloudFailure {
       /* controller exposes error */
     } catch (_) {
-      if (mounted) setState(() => _accountError = 'Não foi possível concluir a operação de conta.');
+      if (mounted) {
+        setState(
+          () =>
+              _accountError = 'Não foi possível concluir a operação de conta.',
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!CoverCloud.configured) return const Text('Conta Miau indisponível nesta versão. O modo visitante continua disponível.');
+    if (!CoverCloud.configured) {
+      return const Text(
+        'Conta Miau indisponível nesta versão. O modo visitante continua disponível.',
+      );
+    }
     return ListenableBuilder(
       listenable: cloud,
       builder: (context, _) => Column(
@@ -99,7 +120,10 @@ class _CoverCloudSettingsState extends State<CoverCloudSettings>
               onPressed: cloud.busy ? null : () => _action(_login),
               child: const Text('Continuar com Conta Miau'),
             ),
-            TextButton(onPressed: cloud.busy ? null : () => _action(_guest), child: const Text('Continuar como visitante / cancelar acesso')),
+            TextButton(
+              onPressed: cloud.busy ? null : () => _action(_guest),
+              child: const Text('Continuar como visitante / cancelar acesso'),
+            ),
           ] else ...[
             Text(
               cloud.owner == null

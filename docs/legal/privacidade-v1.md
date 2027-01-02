@@ -1,0 +1,56 @@
+# Aviso de Privacidade do Miau Viagens
+Versão proposta: 1.0 · Rascunho para revisão · Ainda não vigente
+
+## 1. Você escolhe o que usa
+O Miau Viagens foi desenvolvido para funcionar principalmente no aparelho. Você pode planejar uma viagem sem criar conta. Este aviso explica quais dados ficam locais e quais podem sair do aparelho quando você usa determinadas funções. A ciência deste aviso é separada do aceite dos Termos de Uso; nenhuma das duas escolhas ativa automaticamente backup, compartilhamento, localização, notificações ou integrações.
+
+Responsável pelo tratamento: Clara Cavalcante. Canal de atendimento e privacidade: contamiauapps@gmail.com.
+
+## 2. Dados guardados no aparelho
+As viagens podem conter nomes de acompanhantes, datas, destinos, roteiro, orçamento, despesas, listas de bagagem, lugares, reservas, documentos, códigos, fotos, diário e preferências. A maioria permanece no armazenamento privado do aplicativo. Reservas e documentos do cofre e o conteúdo protegido do diário usam criptografia própria do aplicativo. Fotos escolhidas são copiadas em versões ajustadas ao uso, sem os metadados originais de localização. Seus arquivos originais não são alterados.
+
+O cofre pode conter documentos de identificação e dados que exigem cuidado adicional, inclusive dados pessoais sensíveis, como informações de saúde. Guarde apenas o necessário. A proteção depende também da segurança do aparelho, de suas credenciais e de sua autenticação local. A criptografia do cofre não significa que todo registro do aplicativo esteja cifrado individualmente.
+
+## 3. Conta Miau e capas
+Ao entrar na Conta Miau, o portal central e o provedor escolhido tratam os dados necessários para identificar e autenticar você. Conforme a opção disponível, isso pode envolver e-mail ou Google. O aplicativo usa identificador da conta, e-mail quando disponível e credenciais de sessão mantidas em armazenamento seguro. O servidor usa a identidade para separar o acesso de cada conta. Não enviamos as viagens pessoais integralmente só por você entrar.
+
+Se você escolher guardar uma capa na nuvem, a imagem é enviada pelo serviço da Conta Miau/Supabase ao armazenamento privado AWS S3 na região Ohio (Estados Unidos), com identificador de conta, identificação do arquivo e dados operacionais necessários. É possível consultar ou pedir a remoção pelas ações da galeria de capas. A remoção da cópia da nuvem não apaga as cópias locais da imagem.
+
+## 4. Viagens compartilhadas
+Ao criar ou aceitar um convite para viagem compartilhada, a conta permite identificar a participação e sua função. O servidor Supabase do Miau Apps (região São Paulo, Brasil) guarda dados necessários ao grupo, participantes, convites, registros compartilhados e revisões. Convites deixam de valer após 24 horas e os grupos permanecem disponíveis até sua exclusão ou a saída do participante, conforme a operação. Outros participantes autorizados conseguem consultar os registros e, se tiverem permissão, editá-los. O usuário escolhe os campos que compartilha: por exemplo, títulos, datas, horários, categorias e duração de atividades, valores previstos e moeda de despesas ou quantidade, estado e peso de bagagem. Não são enviados automaticamente cofre, reservas, diário, fotos, endereços, anotações privadas ou histórico de pagamentos pessoais.
+
+A sincronização pode ocorrer em segundo plano quando habilitada. O compartilhamento não usa criptografia de ponta a ponta dos campos enviados: o servidor processa esses dados para controlar acesso e alterações. Uma cópia compartilhada, cifrada no aparelho e associada à sessão verificada, pode ser consultada offline por até sete dias desde a última validação. A revogação só poderá ser conhecida pelo aparelho quando houver conexão. Ao confirmar a saída ou perda de acesso, o aplicativo remove os dados compartilhados em cache e vínculos, preservando os registros pessoais. Quem já exportou, anotou ou importou informações pode manter sua própria cópia.
+
+## 5. Notificações e lembretes
+Lembretes locais são planejados pelo Android. Se os avisos de alterações compartilhadas estiverem habilitados, pode ser utilizado o Firebase Cloud Messaging (FCM), que trata identificadores técnicos da instalação e entrega sinais de atualização. A notificação compartilhada usa mensagem genérica, sem título de viagem, valores, documentos ou texto dos itens. O vínculo de entrega do FCM no servidor tem validade de sete dias, renovável enquanto a sessão e as notificações estiverem autorizadas. A limpeza de vínculos vencidos acontece nas operações de cadastro de dispositivo e não significa remoção instantânea. A entrega depende de autorização do Android e de rede. Você pode alterar as preferências de sincronização e notificações e as permissões do sistema.
+
+## 6. Backup e exportação
+O backup portátil é criado sob sua solicitação. Ele inclui viagens e roteiro; capas, bagagem e finanças dependem das opções escolhidas. Não inclui cofre, reservas, diário e fotos do diário, tokens de conta, cache, mapas, lembretes, vínculos de colaboração e rascunhos. O arquivo fica cifrado com uma senha escolhida por você, que não é guardada pelo app. Se você selecionar um serviço externo no seletor do Android, esse serviço recebe o arquivo. Uma restauração cria novas viagens e mantém os registros existentes. Não há recuperação da senha pelo aplicativo.
+
+Também é possível exportar álbuns e retrospectivas em PDF. Ao salvar ou compartilhar esse PDF, o arquivo entregue deixa de estar cifrado. Escolha o destino com cuidado. A cópia temporária usada no compartilhamento tem limpeza programada na abertura do aplicativo ou em novo compartilhamento após 24 horas.
+
+Se e quando estiver disponível nesta versão, o backup remoto cifrado no AWS S3 é uma função separada do armazenamento de capas. Exige a Conta Miau e uma escolha específica de envio do arquivo de backup cifrado, que tem limite de 16 MiB. A política proposta prevê até três versões por conta, retenção de sete dias e limite total de 256 MiB para o serviço. A expiração de uma versão deve impedir seu uso; a limpeza física pode ocorrer posteriormente conforme o serviço. As regras serão confirmadas antes da ativação. A senha escolhida não é enviada; a conta permite identificar e separar os arquivos. Sem essa habilitação e escolha específica, a exportação portátil não envia backup automaticamente.
+
+## 7. Mapas, localização, buscas e integrações
+O catálogo GeoNames de cidades é local. A busca de endereços pelo Geocoder do Android depende do serviço disponível no aparelho, que recebe a consulta quando solicitado. O mapa usa MapLibre com mapas do OpenFreeMap e dados derivados do OpenStreetMap/OpenMapTiles. Ao abrir mapas online ou baixar áreas, o provedor recebe solicitações dos recursos cartográficos da área e dados técnicos da conexão. Nomes e notas de marcadores permanecem locais. A localização GPS aproximada ou precisa é solicitada ao escolher mostrar sua posição, fica em memória e não é rastreada em segundo plano nem guardada como histórico. Ao centralizar a posição em mapa online, podem ser solicitados recursos cartográficos da área próxima.
+
+Ao confirmar uma rota rodoviária entre lugares, o serviço público FOSSGIS/OSRM recebe as coordenadas de origem e destino e dados técnicos da consulta. O serviço informa que pode registrar solicitações. O aplicativo não envia automaticamente seu GPS para esse serviço. Ao pesquisar ou abrir navegação externa, o provedor escolhido, como Google Maps, recebe a pesquisa ou o destino. Importar um arquivo por URL faz uma solicitação à origem indicada; o arquivo importado é guardado localmente. Gerar e ler QR codes são operações locais, com câmera quando autorizada.
+
+A previsão do tempo utiliza Open-Meteo com as coordenadas do lugar escolhido, arredondadas para três casas decimais; a consulta de câmbio utiliza a tabela de referência do Banco Central Europeu, sem enviar valores das despesas. Ambas dependem de conexão e o serviço recebe dados técnicos da requisição.
+
+Ao abrir o editor de uma agenda externa, como Google Agenda, o aplicativo envia título, início, fim e indicação de dia inteiro da atividade escolhida. Você decide se salva e em qual agenda. O editor externo simples não lê a agenda do usuário nem confirma o salvamento. Se o recurso de sincronização com calendário externo estiver habilitado na versão, ele depende de autorização específica e opera apenas sobre eventos explicitamente vinculados; a importação e a exportação são seletivas, não copiam toda a agenda automaticamente. A agenda externa recebe as informações dos eventos escolhidos e aplica suas próprias regras. Integrações com outros aplicativos Miau dependem de contratos disponíveis e de prévia e confirmação dos dados a transferir; entrar na conta não as aciona.
+
+## 8. Serviços, finalidades e armazenamento
+Os dados são utilizados para executar as ações solicitadas, controlar acesso e segurança, manter o funcionamento dos recursos e resolver falhas. Entrar na conta não é consentimento para compartilhar todos os dados. Quando houver uso opcional baseado em consentimento, sua escolha será específica e poderá ser revista.
+
+O projeto Supabase do Miau Apps está na região São Paulo, Brasil; o bucket AWS S3 indicado está na região Ohio, Estados Unidos. Os demais serviços podem processar dados em outros países conforme sua infraestrutura. Antes da publicação, deverão ser confirmados os papéis dos fornecedores, regiões efetivas de armazenamento, finalidades, bases legais, registros operacionais e mecanismos aplicáveis às transferências internacionais, bem como os prazos adicionais de retenção para conta, capas, registros de grupos, convites expirados, dados de notificações e cópias do servidor. [Pendente de validação da responsável; não publicar enquanto essa informação estiver incompleta.]
+
+Os registros locais permanecem até exclusão, substituição ou remoção de dados do aplicativo. Excluir uma viagem local não apaga automaticamente arquivos exportados, registros compartilhados ou cópias na nuvem. Os controles de remoção de capas e grupos atuam sobre os recursos indicados, não sobre toda a Conta Miau. Sair da conta revoga a sessão local e encerra o acesso correspondente; não equivale à exclusão da conta.
+
+## 9. Seus controles e direitos
+Você pode recusar permissões que não desejar, não usar a conta, desligar as funções opcionais, consultar seus registros, corrigi-los e usar os controles de exportação ou exclusão disponíveis.
+
+A Lei Geral de Proteção de Dados (Lei nº 13.709/2018) prevê, nos casos aplicáveis, direitos de confirmar e acessar o tratamento de dados pessoais, solicitar correção, informações sobre compartilhamento, anonimização, bloqueio ou exclusão, portabilidade conforme regulamentação, oposição e revogação do consentimento. Você pode pedir esclarecimentos e exercer seus direitos pelo canal de privacidade indicado na seção 1. Se a solicitação não for atendida, também é possível recorrer à Autoridade Nacional de Proteção de Dados (ANPD), conforme os procedimentos aplicáveis.
+
+## 10. Atualizações
+O aviso vigente deverá indicar sua versão. Mudanças relevantes de tratamento serão destacadas. Quando uma finalidade opcional mudar e exigir nova escolha, será apresentada separadamente, sem aproveitar automaticamente a ciência de uma versão anterior.
