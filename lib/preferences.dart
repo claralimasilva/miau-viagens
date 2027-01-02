@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import 'package:drift/drift.dart';
 
+import 'collaboration.dart';
 import 'diary.dart';
 import 'diary_cipher.dart';
 import 'diary_drafts.dart';
@@ -69,7 +70,8 @@ class LocalDatabase extends GeneratedDatabase
         TravelModeStore,
         LinkedReminderStore,
         DiaryStore,
-        DiaryDraftStore {
+        DiaryDraftStore,
+        CollaborationStore {
   LocalDatabase(
     super.executor, {
     this.coverDirectory,
@@ -83,7 +85,7 @@ class LocalDatabase extends GeneratedDatabase
   final DiaryCipher diaryCipher;
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -114,9 +116,10 @@ class LocalDatabase extends GeneratedDatabase
       await _createTravelMode();
       await _createLinkedReminders();
       await _createDiary();
+      await _createCollaboration();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 12) {
+      if (from < 1 || from >= to || to != 13) {
         throw StateError('Migração não suportada: $from → $to');
       }
       // Clear remnants of legacy plaintext pages during the transactional rewrite.
@@ -136,9 +139,10 @@ class LocalDatabase extends GeneratedDatabase
         if (from < 10) await _createLinkedReminders();
         if (from < 11) {
           await _createDiary();
-        } else {
+        } else if (from == 11) {
           await _migrateDiaryV11();
         }
+        await _createCollaboration();
       });
     },
   );
@@ -2361,5 +2365,49 @@ class LocalDatabase extends GeneratedDatabase
         [tripId, draftKey],
       );
     });
+  }
+
+  Future<void> _createCollaboration() => customStatement('''
+    CREATE TABLE collaboration_drafts (
+      account TEXT NOT NULL,
+      group_id TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY(account,group_id)
+    )
+  ''');
+
+  @override
+  Future<SharedDraft?> loadSharedDraft(String account,String group) async {
+    if(!collaborationUuid(account)||!collaborationUuid(group))throw ArgumentError('Identidade inválida');
+    final row=await customSelect('SELECT payload FROM collaboration_drafts WHERE account=? AND group_id=?',
+      variables:[Variable<String>(account),Variable<String>(group)]).getSingleOrNull();
+    if(row==null)return null;
+    final draft=SharedDraft.fromJson(Map<String,dynamic>.from(jsonDecode(row.read<String>('payload')) as Map));
+    if(!draft.valid||draft.groupId!=group)throw const FormatException('Fila inválida');
+    return draft;
+  }
+
+  @override
+  Future<List<String>> listSharedDraftGroups(String account) async {
+    if(!collaborationUuid(account))throw ArgumentError('Identidade inválida');
+    final rows=await customSelect('SELECT group_id FROM collaboration_drafts WHERE account=?',
+      variables:[Variable<String>(account)]).get();
+    return [for(final row in rows)row.read<String>('group_id')];
+  }
+
+  @override
+  Future<void> saveSharedDraft(String account,SharedDraft draft) async {
+    if(!collaborationUuid(account)||!draft.valid)throw ArgumentError('Fila inválida');
+    await transaction(()async{
+      final groups=await listSharedDraftGroups(account);
+      if(groups.length>=50&&!groups.contains(draft.groupId))throw StateError('Limite de filas');
+      await customStatement('INSERT INTO collaboration_drafts(account,group_id,payload) VALUES(?,?,?) ON CONFLICT(account,group_id) DO UPDATE SET payload=excluded.payload',
+        [account,draft.groupId,jsonEncode(draft.toJson())]);
+    });
+  }
+
+  @override
+  Future<void> clearSharedDraft(String account,String group) async {
+    await customStatement('DELETE FROM collaboration_drafts WHERE account=? AND group_id=?',[account,group]);
   }
 }

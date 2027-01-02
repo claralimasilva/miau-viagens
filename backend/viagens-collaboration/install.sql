@@ -25,7 +25,7 @@ create table viagens_collab.invites (
 create table viagens_collab.receipts (
  group_id uuid references viagens_collab.groups(id) on delete cascade,
  user_id uuid references auth.users(id) on delete cascade,
- operation uuid not null, revision integer not null, payload jsonb not null,
+ operation uuid not null, revision integer not null, digest bytea not null,
  primary key(group_id,user_id,operation)
 );
 alter table viagens_collab.groups enable row level security;
@@ -137,7 +137,7 @@ begin
    end if;
    select * into receipt from viagens_collab.receipts where group_id=g and user_id=u and operation=op;
    if found then
-     if receipt.payload<>args then raise exception 'operation reused' using errcode='22023'; end if;
+     if receipt.digest<>sha256(convert_to(args::text,'UTF8')) then raise exception 'operation reused' using errcode='22023'; end if;
      return jsonb_build_object('accepted',true,'revision',receipt.revision);
    end if;
    if row_group.revision<>(args->>'base')::integer then
@@ -160,11 +160,9 @@ begin
    if (select count(distinct value->>'id') from jsonb_array_elements(proposed))<>jsonb_array_length(proposed) then
      raise exception 'duplicate items' using errcode='22023';
    end if;
-   if (select count(*) from viagens_collab.receipts where group_id=g)>=2000 then
-     raise exception 'operation limit' using errcode='22023';
-   end if;
+   delete from viagens_collab.receipts where group_id=g and revision < row_group.revision-1000;
    update viagens_collab.groups set items=proposed,revision=revision+1 where id=g returning revision into row_group.revision;
-   insert into viagens_collab.receipts values(g,u,op,row_group.revision,args);
+   insert into viagens_collab.receipts values(g,u,op,row_group.revision,sha256(convert_to(args::text,'UTF8')));
    return jsonb_build_object('accepted',true,'revision',row_group.revision);
  elsif action not in ('get','create','join') then
    raise exception 'unknown action' using errcode='22023';
