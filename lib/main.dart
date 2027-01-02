@@ -91,22 +91,24 @@ class _BootstrapState extends State<Bootstrap> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: snapshot.hasError
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text(
-                              'Não foi possível abrir os dados locais. '
-                              'Nenhum dado foi apagado.',
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
-                            FilledButton(
-                              onPressed: () {
-                                setState(() => _opening = _open());
-                              },
-                              child: const Text('Tentar novamente'),
-                            ),
-                          ],
+                      ? SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                'Não foi possível abrir os dados locais. '
+                                'Nenhum dado foi apagado.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: () {
+                                  setState(() => _opening = _open());
+                                },
+                                child: const Text('Tentar novamente'),
+                              ),
+                            ],
+                          ),
                         )
                       : const CircularProgressIndicator(
                           semanticsLabel: 'Abrindo dados locais',

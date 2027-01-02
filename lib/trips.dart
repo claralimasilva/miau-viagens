@@ -48,6 +48,7 @@ class Trip {
     this.companions = const [],
     this.coverStyle = CoverStyle.lavender,
     this.cover,
+    this.coverUnavailable = false,
   });
 
   final int? id;
@@ -62,6 +63,9 @@ class Trip {
   final CoverStyle coverStyle;
   final Uint8List? cover;
 
+  /// A missing or corrupt stored cover is not equivalent to removing it.
+  final bool coverUnavailable;
+
   Trip withId(int value) => Trip(
     id: value,
     title: title,
@@ -74,6 +78,7 @@ class Trip {
     companions: companions,
     coverStyle: coverStyle,
     cover: cover,
+    coverUnavailable: coverUnavailable,
   );
 
   String? validate() {
@@ -104,6 +109,9 @@ class Trip {
     if (companions.length > 50 ||
         companions.any((name) => name.isEmpty || name.length > 100)) {
       return 'Use até 50 acompanhantes, com nomes de até 100 caracteres.';
+    }
+    if (coverUnavailable && (id == null || cover != null)) {
+      return 'Escolha uma nova capa ou mantenha a referência existente.';
     }
     if (cover != null && (cover!.isEmpty || cover!.length > maxCoverBytes)) {
       return 'A capa deve ter até 1 MB.';

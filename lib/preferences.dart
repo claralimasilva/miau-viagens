@@ -220,8 +220,13 @@ class LocalDatabase extends GeneratedDatabase
     final target = _coverFile(digest);
     await target.parent.create(recursive: true);
     if (await target.exists()) {
-      final old = await _readCover(digest);
-      if (old != null) return digest;
+      try {
+        final old = await _readCover(digest);
+        if (old != null) return digest;
+      } on StateError {
+        // A newly selected image with the same digest can repair corrupt bytes.
+        // The replacement below is atomic; do not delete the prior file first.
+      }
     }
     final staging = await target.parent.createTemp('stage-');
     try {
@@ -422,8 +427,26 @@ class LocalDatabase extends GeneratedDatabase
     final rows = await customSelect(
       'SELECT * FROM trips ORDER BY start_date IS NULL, start_date, id',
     ).get();
-    return [
-      for (final row in rows)
+    // Reuse bytes for identical covers within this read. A damaged attachment
+    // never makes unrelated trips inaccessible.
+    final covers = <String, Uint8List?>{};
+    final trips = <Trip>[];
+    for (final row in rows) {
+      final digest = row.readNullable<String>('cover_digest');
+      Uint8List? cover;
+      if (digest != null) {
+        if (!covers.containsKey(digest)) {
+          try {
+            covers[digest] = await _readCover(digest);
+          } on StateError {
+            covers[digest] = null;
+          } on FileSystemException {
+            covers[digest] = null;
+          }
+        }
+        cover = covers[digest];
+      }
+      trips.add(
         Trip(
           id: row.read<int>('id'),
           title: row.read<String>('title'),
@@ -437,9 +460,12 @@ class LocalDatabase extends GeneratedDatabase
             jsonDecode(row.read<String>('companions')) as List,
           ),
           coverStyle: CoverStyle.values.byName(row.read<String>('cover_style')),
-          cover: await _readCover(row.readNullable<String>('cover_digest')),
+          cover: cover,
+          coverUnavailable: digest != null && cover == null,
         ),
-    ];
+      );
+    }
+    return trips;
   }
 
   @override
@@ -448,7 +474,17 @@ class LocalDatabase extends GeneratedDatabase
     if (error != null) throw ArgumentError(error);
     String? oldCover, oldDraft;
     final result = await transaction(() async {
-      final digest = await _saveCover(trip.cover);
+      String? digest;
+      if (trip.coverUnavailable) {
+        final prior = await customSelect(
+          'SELECT cover_digest FROM trips WHERE id=?',
+          variables: [Variable<int>(trip.id!)],
+        ).getSingle();
+        digest = prior.readNullable<String>('cover_digest');
+        if (digest == null) throw StateError('Referência de capa indisponível');
+      } else {
+        digest = await _saveCover(trip.cover);
+      }
       final values = <Object?>[
         trip.title.trim(),
         trip.destination.trim(),
@@ -2901,7 +2937,13 @@ class LocalDatabase extends GeneratedDatabase
         ).getSingle();
         final digest = row.readNullable<String>('cover_digest');
         if (selection.covers && digest != null) {
-          final size = await _coverFile(digest).length();
+          final file = _coverFile(digest);
+          if (!await file.exists()) {
+            throw const FormatException(
+              'Uma capa está indisponível. Recupere-a ou desmarque a inclusão de capas.',
+            );
+          }
+          final size = await file.length();
           if (size < 1 || size > maxCoverBytes) {
             throw const FormatException('Capa acima do limite individual');
           }
