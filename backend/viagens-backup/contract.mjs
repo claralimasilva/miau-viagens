@@ -43,8 +43,26 @@ export function createHandler({enabled,verifyCaller,verifyMaintenance,ledger,obj
       url.searchParams.getAll('id').length>1||url.searchParams.getAll('sha256').length>1)return json(400,{code:'invalid'});
     // Secret-bound scheduled maintenance, no caller-controlled object selection.
     if(req.method==='POST'){
-      if(url.search||req.body!==null) return json(400,{code:'invalid'});
+      if(url.search) return json(400,{code:'invalid'});
       if(!await verifyMaintenance(req))return json(401,{code:'auth'});
+      // HTTP runtimes may represent a zero-byte POST as a non-null stream
+      // (observed with pg_net). Permit only an actually empty stream, never
+      // JSON, a caller-selected object, or a compressed payload.
+      if(req.headers.has('content-encoding')||
+         (req.headers.has('content-length')&&req.headers.get('content-length')!=='0'))
+        return json(400,{code:'invalid'});
+      if(req.body!==null){
+        const reader=req.body.getReader();
+        let empty=false;
+        try{
+          for(let i=0;i<2;i++){
+            const {done,value}=await reader.read();
+            if(done){empty=true;break;}
+            if(!value||value.byteLength!==0)break;
+          }
+        }catch{}finally{await reader.cancel().catch(()=>{});}
+        if(!empty)return json(400,{code:'invalid'});
+      }
       try{
         const rows=await ledger.expired();
         if(!Array.isArray(rows)||rows.length>4)throw Error('cleanup limit');

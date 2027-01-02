@@ -107,3 +107,13 @@ test('disabled user traffic preserves privately authenticated cleanup',async()=>
   assert.equal((await f.req('POST',a)).status,401);
   assert.equal((await f.req('POST',null,'',undefined,{'x-fixture-maintenance':'yes'})).status,200);
 });
+
+test('pg_net zero-byte body works; nonempty body and encoding remain forbidden',async()=>{
+  const f=fixture(false);
+  const auth={'x-fixture-maintenance':'yes'};
+  assert.equal((await f.req('POST',null,'',new Uint8Array(0),auth)).status,200);
+  assert.equal((await f.req('POST',null,'',new Uint8Array([123,125]),auth)).status,400);
+  assert.equal((await f.req('POST',null,'',new Uint8Array([123,125]),{...auth,'content-length':'0'})).status,400);
+  assert.equal((await f.req('POST',null,'',new Uint8Array(0),{...auth,'content-encoding':'gzip'})).status,400);
+  assert.equal(f.calls,0);
+});
