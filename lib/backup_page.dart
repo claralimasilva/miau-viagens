@@ -380,172 +380,189 @@ class _BackupPageState extends State<BackupPage> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                ChoiceChip(label: const Text('Exportar'), selected: !_restoreView, onSelected: _busy ? null : (_) => setState(() => _restoreView = false)),
-                ChoiceChip(label: const Text('Restaurar'), selected: _restoreView, onSelected: _busy ? null : (_) => setState(() => _restoreView = true)),
+                ChoiceChip(
+                  label: const Text('Exportar'),
+                  selected: !_restoreView,
+                  onSelected: _busy
+                      ? null
+                      : (_) => setState(() => _restoreView = false),
+                ),
+                ChoiceChip(
+                  label: const Text('Restaurar'),
+                  selected: _restoreView,
+                  onSelected: _busy
+                      ? null
+                      : (_) => setState(() => _restoreView = true),
+                ),
               ],
             ),
             const SizedBox(height: 12),
             if (!_restoreView) ...[
-            const Text(
-              'Exporte viagens selecionadas em um arquivo cifrado por senha, sem depender de conta. Guarde a senha: não há recuperação.',
-            ),
-            Text('${_selected.length} viagem(ns) selecionada(s)'),
-            if (widget.trips.isEmpty) const Text('Nenhuma viagem cadastrada.'),
-            for (final trip in widget.trips.where((t) => t.id != null))
+              const Text(
+                'Exporte viagens selecionadas em um arquivo cifrado por senha, sem depender de conta. Guarde a senha: não há recuperação.',
+              ),
+              Text('${_selected.length} viagem(ns) selecionada(s)'),
+              if (widget.trips.isEmpty)
+                const Text('Nenhuma viagem cadastrada.'),
+              for (final trip in widget.trips.where((t) => t.id != null))
+                CheckboxListTile(
+                  title: Text(trip.title),
+                  subtitle: Text(trip.destination),
+                  value: _selected.contains(trip.id),
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() {
+                          if (v == true) {
+                            _selected.add(trip.id!);
+                          } else {
+                            _selected.remove(trip.id);
+                          }
+                        }),
+                ),
               CheckboxListTile(
-                title: Text(trip.title),
-                subtitle: Text(trip.destination),
-                value: _selected.contains(trip.id),
+                title: const Text('Incluir capas'),
+                value: _covers,
                 onChanged: _busy
                     ? null
-                    : (v) => setState(() {
-                        if (v == true) {
-                          _selected.add(trip.id!);
-                        } else {
-                          _selected.remove(trip.id);
-                        }
-                      }),
+                    : (v) => setState(() => _covers = v == true),
               ),
-            CheckboxListTile(
-              title: const Text('Incluir capas'),
-              value: _covers,
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _covers = v == true),
-            ),
-            CheckboxListTile(
-              title: const Text('Incluir orçamento e despesas'),
-              value: _finance,
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _finance = v == true),
-            ),
-            CheckboxListTile(
-              title: const Text('Incluir bagagem e malas'),
-              value: _packing,
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _packing = v == true),
-            ),
-            CheckboxListTile(
-              title: const Text('Incluir carimbos do passaporte'),
-              subtitle: const Text(
-                'Datas, locais e coordenadas já registradas das viagens selecionadas. Somente no arquivo local cifrado.',
-              ),
-              value: _passport,
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _passport = v == true),
-            ),
-            const Text(
-              'Roteiro e dados básicos incluídos. Limite: 100 viagens, 10.000 registros, 10 MiB em capas, 16 MiB de dados já serializados.',
-            ),
-            FilledButton(
-              onPressed: _busy || _selected.isEmpty ? null : () => _export(),
-              child: const Text('Preparar backup local'),
-            ),
-            if (BackupCloud.configured) ...[
-              OutlinedButton(
-                onPressed:
-                    _busy ||
-                        _selected.isEmpty ||
-                        _passport ||
-                        CoverCloud.instance.collaborationOwner == null
+              CheckboxListTile(
+                title: const Text('Incluir orçamento e despesas'),
+                value: _finance,
+                onChanged: _busy
                     ? null
-                    : () => _export(cloudUpload: true),
-                child: const Text('Guardar backup na nuvem'),
+                    : (v) => setState(() => _finance = v == true),
+              ),
+              CheckboxListTile(
+                title: const Text('Incluir bagagem e malas'),
+                value: _packing,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _packing = v == true),
+              ),
+              CheckboxListTile(
+                title: const Text('Incluir carimbos do passaporte'),
+                subtitle: const Text(
+                  'Datas, locais e coordenadas já registradas das viagens selecionadas. Somente no arquivo local cifrado.',
+                ),
+                value: _passport,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _passport = v == true),
               ),
               const Text(
-                'Na nuvem: até 16 MiB por arquivo cifrado, 3 versões e 7 dias. O envio é opcional.',
+                'Roteiro e dados básicos incluídos. Limite: 100 viagens, 10.000 registros, 10 MiB em capas, 16 MiB de dados já serializados.',
               ),
-              if (_passport)
-                const Text(
-                  'Desmarque os carimbos se quiser enviar uma cópia sem eles para a nuvem.',
+              FilledButton(
+                onPressed: _busy || _selected.isEmpty ? null : () => _export(),
+                child: const Text('Preparar backup local'),
+              ),
+              if (BackupCloud.configured) ...[
+                OutlinedButton(
+                  onPressed:
+                      _busy ||
+                          _selected.isEmpty ||
+                          _passport ||
+                          CoverCloud.instance.collaborationOwner == null
+                      ? null
+                      : () => _export(cloudUpload: true),
+                  child: const Text('Guardar backup na nuvem'),
                 ),
-              if (CoverCloud.instance.collaborationOwner == null)
-                const Text('Entre na Conta Miau em Ajustes para usar a nuvem.'),
-            ],
+                const Text(
+                  'Na nuvem: até 16 MiB por arquivo cifrado, 3 versões e 7 dias. O envio é opcional.',
+                ),
+                if (_passport)
+                  const Text(
+                    'Desmarque os carimbos se quiser enviar uma cópia sem eles para a nuvem.',
+                  ),
+                if (CoverCloud.instance.collaborationOwner == null)
+                  const Text(
+                    'Entre na Conta Miau em Ajustes para usar a nuvem.',
+                  ),
+              ],
             ] else ...[
-            if (BackupCloud.configured) ...[
-              if (CoverCloud.instance.collaborationOwner == null)
-                const Text('Entre na Conta Miau em Ajustes para usar a nuvem.'),
-              OutlinedButton(
-                onPressed:
-                    _busy || CoverCloud.instance.collaborationOwner == null
-                    ? null
-                    : _refreshCloud,
-                child: const Text('Ver backups na nuvem'),
-              ),
-              if (_cloudRows?.isEmpty == true)
-                const Text('Nenhum backup nesta conta.'),
-              for (final row in _cloudRows ?? const <BackupCloudRecord>[])
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Backup · ${row.created.toLocal().day}/${row.created.toLocal().month}/${row.created.toLocal().year}',
-                        ),
-                        Text(
-                          '${(row.size / 1048576).toStringAsFixed(2)} MiB · ${row.state == 'ready'
-                              ? 'Disponível'
-                              : row.state == 'pending'
-                              ? 'Envio pendente'
-                              : 'Exclusão em andamento'}',
-                        ),
-                        if (row.ready)
-                          OutlinedButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _import(record: row),
-                            child: const Text('Abrir backup cifrado'),
+              if (BackupCloud.configured) ...[
+                if (CoverCloud.instance.collaborationOwner == null)
+                  const Text(
+                    'Entre na Conta Miau em Ajustes para usar a nuvem.',
+                  ),
+                OutlinedButton(
+                  onPressed:
+                      _busy || CoverCloud.instance.collaborationOwner == null
+                      ? null
+                      : _refreshCloud,
+                  child: const Text('Ver backups na nuvem'),
+                ),
+                if (_cloudRows?.isEmpty == true)
+                  const Text('Nenhum backup nesta conta.'),
+                for (final row in _cloudRows ?? const <BackupCloudRecord>[])
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Backup · ${row.created.toLocal().day}/${row.created.toLocal().month}/${row.created.toLocal().year}',
                           ),
-                        TextButton(
-                          onPressed: _busy ? null : () => _removeCloud(row),
-                          child: const Text('Excluir versão da nuvem'),
-                        ),
-                      ],
+                          Text(
+                            '${(row.size / 1048576).toStringAsFixed(2)} MiB · ${row.state == 'ready'
+                                ? 'Disponível'
+                                : row.state == 'pending'
+                                ? 'Envio pendente'
+                                : 'Exclusão em andamento'}',
+                          ),
+                          if (row.ready)
+                            OutlinedButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _import(record: row),
+                              child: const Text('Abrir backup cifrado'),
+                            ),
+                          TextButton(
+                            onPressed: _busy ? null : () => _removeCloud(row),
+                            child: const Text('Excluir versão da nuvem'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
-            const Text(
-              'As viagens serão importadas como novas cópias. O arquivo precisa da senha original.',
-            ),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _import(),
-              child: const Text('Escolher arquivo de backup'),
-            ),
-            if (_preview != null) ...[
-              Text(
-                '${_preview!.trips.length} viagem(ns) verificadas · ${_preview!.records} registros',
-              ),
-              Text('Carimbos do passaporte: ${_preview!.passportCount}'),
-              if (_preview!.passportCount > 0)
-                const Text(
-                  'Os carimbos serão vinculados às novas cópias das viagens. Nenhum carimbo existente será alterado.',
-                ),
-              for (final item in _preview!.trips) ...[
-                Text(item.trip.title),
-                if (item.passport.isNotEmpty)
-                  Text('${item.passport.length} carimbo(s)'),
               ],
-              FilledButton(
-                onPressed: _busy ? null : _restore,
-                child: const Text('Restaurar como novas viagens'),
+              const Text(
+                'As viagens serão importadas como novas cópias. O arquivo precisa da senha original.',
               ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                        _preview = null;
-                        _previewCloud = null;
-                      }),
-                child: const Text('Descartar prévia'),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _import(),
+                child: const Text('Escolher arquivo de backup'),
               ),
-            ],
+              if (_preview != null) ...[
+                Text(
+                  '${_preview!.trips.length} viagem(ns) verificadas · ${_preview!.records} registros',
+                ),
+                Text('Carimbos do passaporte: ${_preview!.passportCount}'),
+                if (_preview!.passportCount > 0)
+                  const Text(
+                    'Os carimbos serão vinculados às novas cópias das viagens. Nenhum carimbo existente será alterado.',
+                  ),
+                for (final item in _preview!.trips) ...[
+                  Text(item.trip.title),
+                  if (item.passport.isNotEmpty)
+                    Text('${item.passport.length} carimbo(s)'),
+                ],
+                FilledButton(
+                  onPressed: _busy ? null : _restore,
+                  child: const Text('Restaurar como novas viagens'),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _preview = null;
+                          _previewCloud = null;
+                        }),
+                  child: const Text('Descartar prévia'),
+                ),
+              ],
             ],
           ],
         ),

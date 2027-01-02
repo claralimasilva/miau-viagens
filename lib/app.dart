@@ -688,23 +688,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
             edit: _edit,
             actions: [
               if (store is ItineraryStore)
-                TripHubAction(
-                  'Roteiro',
-                  'calendar-blank',
-                  _openItinerary,
-                ),
+                TripHubAction('Roteiro', 'calendar-blank', _openItinerary),
               if (store is FinanceStore)
-                TripHubAction(
-                  'Orçamento',
-                  'wallet',
-                  _openFinance,
-                ),
+                TripHubAction('Orçamento', 'wallet', _openFinance),
               if (store is ReservationStore)
-                TripHubAction(
-                  'Reservas',
-                  'ticket',
-                  _openReservations,
-                ),
+                TripHubAction('Reservas', 'ticket', _openReservations),
               if (store is PackingStore)
                 TripHubAction('Bagagem', 'suitcase-rolling', _openPacking),
               if (store is PlaceStore)
@@ -1015,14 +1003,20 @@ class _Settings extends StatelessWidget {
           subtitle: const Text('Categorias e precisão'),
           childrenPadding: const EdgeInsets.all(12),
           children: [
-            const Text('Os lembretes são definidos em cada viagem. Escolha as categorias permitidas no Android.'),
+            const Text(
+              'Os lembretes são definidos em cada viagem. Escolha as categorias permitidas no Android.',
+            ),
             OutlinedButton(
               onPressed: () async {
                 try {
                   await const TravelBridge().settings();
                 } catch (_) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ajustes do Android indisponíveis.')));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Ajustes do Android indisponíveis.'),
+                      ),
+                    );
                   }
                 }
               },
@@ -1038,10 +1032,30 @@ class _Settings extends StatelessWidget {
           subtitle: Text('Cofre, dados locais e compartilhamento'),
           childrenPadding: EdgeInsets.all(12),
           children: [
-            ListTile(title: Text('Cofre protegido'), subtitle: Text('Abra Reservas dentro da viagem para autenticar e consultar documentos.')),
-            ListTile(title: Text('Dados pessoais'), subtitle: Text('As viagens pessoais ficam no aparelho. A conta e o compartilhamento são opcionais.')),
-            ListTile(title: Text('Backup cifrado'), subtitle: Text('O arquivo portátil exige senha própria e não inclui cofre nem diário.')),
-            ListTile(title: Text('Termos e aviso de privacidade'), subtitle: Text('Documentos oficiais ainda não publicados nesta versão.')),
+            ListTile(
+              title: Text('Cofre protegido'),
+              subtitle: Text(
+                'Abra Reservas dentro da viagem para autenticar e consultar documentos.',
+              ),
+            ),
+            ListTile(
+              title: Text('Dados pessoais'),
+              subtitle: Text(
+                'As viagens pessoais ficam no aparelho. A conta e o compartilhamento são opcionais.',
+              ),
+            ),
+            ListTile(
+              title: Text('Backup cifrado'),
+              subtitle: Text(
+                'O arquivo portátil exige senha própria e não inclui cofre nem diário.',
+              ),
+            ),
+            ListTile(
+              title: Text('Termos e aviso de privacidade'),
+              subtitle: Text(
+                'Documentos oficiais ainda não publicados nesta versão.',
+              ),
+            ),
           ],
         ),
         if (onBackup != null)

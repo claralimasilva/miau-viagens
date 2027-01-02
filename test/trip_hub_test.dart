@@ -33,11 +33,7 @@ void main() {
             TripHubAction('Roteiro', 'calendar-blank', (_) async {
               calls++;
             }),
-            TripHubAction(
-              'Reservas',
-              'ticket',
-              (_) async {},
-            ),
+            TripHubAction('Reservas', 'ticket', (_) async {}),
           ],
           travel: (_) async {},
           share: (_) async {},

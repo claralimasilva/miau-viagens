@@ -418,48 +418,53 @@ class _PackingPageState extends State<PackingPage> {
               ExpansionTile(
                 key: const PageStorageKey('packing-filters'),
                 title: const Text('Filtros da bagagem'),
-                subtitle: Text('${visible.length} item(ns) · ${_pendingOnly ? 'Pendentes' : 'Todos'}'),
-                children: [
-              _packingSelect<String>(
-                'Viajante',
-                _traveler ?? '',
-                ['', ..._people],
-                (value) => value.isEmpty ? 'Todos' : travelerLabel(value),
-                (value) => setState(() {
-                  _traveler = value.isEmpty ? null : value;
-                  _volumeFilter = null;
-                }),
-              ),
-              _packingSelect<String>(
-                'Bagagem',
-                _bag?.name ?? '',
-                ['', ...BagKind.values.map((b) => b.name)],
-                (value) => value.isEmpty
-                    ? 'Todas'
-                    : BagKind.values.byName(value).label,
-                (value) => setState(() {
-                  _bag = value.isEmpty ? null : BagKind.values.byName(value);
-                  _volumeFilter = null;
-                }),
-              ),
-              if (_filteredVolumes.isNotEmpty)
-                _packingSelect<String>(
-                  'Mala individual',
-                  _volumeFilter ?? 'all',
-                  ['all', '', ..._filteredVolumes.map((a) => a.id!)],
-                  (v) => v == 'all'
-                      ? 'Todas'
-                      : v.isEmpty
-                      ? 'Sem mala individual'
-                      : _filteredVolumes.singleWhere((a) => a.id == v).name,
-                  (v) => setState(() => _volumeFilter = v == 'all' ? null : v),
+                subtitle: Text(
+                  '${visible.length} item(ns) · ${_pendingOnly ? 'Pendentes' : 'Todos'}',
                 ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Só itens pendentes'),
-                value: _pendingOnly,
-                onChanged: (value) => setState(() => _pendingOnly = value),
-              ),
+                children: [
+                  _packingSelect<String>(
+                    'Viajante',
+                    _traveler ?? '',
+                    ['', ..._people],
+                    (value) => value.isEmpty ? 'Todos' : travelerLabel(value),
+                    (value) => setState(() {
+                      _traveler = value.isEmpty ? null : value;
+                      _volumeFilter = null;
+                    }),
+                  ),
+                  _packingSelect<String>(
+                    'Bagagem',
+                    _bag?.name ?? '',
+                    ['', ...BagKind.values.map((b) => b.name)],
+                    (value) => value.isEmpty
+                        ? 'Todas'
+                        : BagKind.values.byName(value).label,
+                    (value) => setState(() {
+                      _bag = value.isEmpty
+                          ? null
+                          : BagKind.values.byName(value);
+                      _volumeFilter = null;
+                    }),
+                  ),
+                  if (_filteredVolumes.isNotEmpty)
+                    _packingSelect<String>(
+                      'Mala individual',
+                      _volumeFilter ?? 'all',
+                      ['all', '', ..._filteredVolumes.map((a) => a.id!)],
+                      (v) => v == 'all'
+                          ? 'Todas'
+                          : v.isEmpty
+                          ? 'Sem mala individual'
+                          : _filteredVolumes.singleWhere((a) => a.id == v).name,
+                      (v) =>
+                          setState(() => _volumeFilter = v == 'all' ? null : v),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Só itens pendentes'),
+                    value: _pendingOnly,
+                    onChanged: (value) => setState(() => _pendingOnly = value),
+                  ),
                 ],
               ),
               if (visible.isEmpty) const Text('Nenhum item neste filtro.'),
