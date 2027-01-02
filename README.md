@@ -2,9 +2,11 @@
 
 Organizador de viagens pessoais, em casal ou grupo. Local-first; não é agência de turismo.
 
-Batch 1: welcome, navegação, identidade, preferências persistentes SQLite/Drift e estados iniciais honestos. Nenhuma viagem fictícia, conta ou integração simulada.
+Planejamento, roteiro, orçamento, reservas e documentos protegidos, bagagem, exploração, modo viagem, diário, colaboração opcional, backup portátil e passaporte. Os módulos pessoais funcionam localmente; recursos online dependem de configuração, autorização e conexão. Consulte a auditoria para distinguir implementação e validação física.
 
 - [Matriz de aceite dos 13 batches](docs/aceite.md)
+- [Auditoria e preparação do lançamento](docs/batch-13.md)
+- [Entrega para a Central Miau](docs/central-miau-handoff.md)
 - [Decisões e verificação do Batch 1](docs/batch-1.md)
 - [Instruções de agentes](AGENTS.md)
 

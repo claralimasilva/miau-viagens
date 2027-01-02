@@ -286,59 +286,57 @@ class _TripsPageState extends State<TripsPage> {
             key: const ValueKey('trip-list-header'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-        FilledButton(
-          key: const ValueKey('new-trip'),
-          onPressed: widget.onAdd,
-          child: const Text('Nova viagem'),
-        ),
-        if (widget.onCollaboration != null)
-          OutlinedButton(
-            onPressed: widget.onCollaboration,
-            child: const Text('Viagens compartilhadas'),
-          ),
-        const SizedBox(height: 12),
-        if (widget.trips.isEmpty)
-          const Text(
-            'Nenhuma viagem cadastrada. Adicione seu primeiro destino.',
-          )
-        else ...[
-          TextField(
-            controller: _searchController,
-            onChanged: (value) => setState(() => _search = value),
-            decoration: const InputDecoration(labelText: 'Buscar viagem'),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('Todas'),
-                selected: _filter == null,
-                onSelected: (_) => setState(() => _filter = null),
-              ),
-              for (final status in TripStatus.values)
-                ChoiceChip(
-                  label: Text(status.label),
-                  selected: _filter == status,
-                  onSelected: (selected) =>
-                      setState(() => _filter = selected ? status : null),
+                FilledButton(
+                  key: const ValueKey('new-trip'),
+                  onPressed: widget.onAdd,
+                  child: const Text('Nova viagem'),
                 ),
+                if (widget.onCollaboration != null)
+                  OutlinedButton(
+                    onPressed: widget.onCollaboration,
+                    child: const Text('Viagens compartilhadas'),
+                  ),
+                const SizedBox(height: 12),
+                if (widget.trips.isEmpty)
+                  const Text(
+                    'Nenhuma viagem cadastrada. Adicione seu primeiro destino.',
+                  )
+                else ...[
+                  TextField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _search = value),
+                    decoration: const InputDecoration(labelText: 'Buscar viagem'),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Todas'),
+                        selected: _filter == null,
+                        onSelected: (_) => setState(() => _filter = null),
+                      ),
+                      for (final status in TripStatus.values)
+                        ChoiceChip(
+                          label: Text(status.label),
+                          selected: _filter == status,
+                          onSelected: (selected) =>
+                              setState(() => _filter = selected ? status : null),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (visible.isEmpty) const Text('Nenhuma viagem neste filtro.')
+                ],
             ],
-          ),
-          const SizedBox(height: 12),
-          if (visible.isEmpty) const Text('Nenhuma viagem neste filtro.'),
-
-            ],
-          ],
-        ),
-      );
-    }
-    final trip = visible[index - 1];
-    return Padding(
-      key: ValueKey(trip.id),
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TripSummary(
+          );
+        }
+        final trip = visible[index - 1];
+        return Padding(
+          key: ValueKey(trip.id),
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TripSummary(
               trip: trip,
               today: widget.today,
               onOpen: () => widget.onOpen(trip),
@@ -366,10 +364,11 @@ class _TripsPageState extends State<TripsPage> {
               onShareTrip: widget.onShareTrip == null
                   ? null
                   : () => widget.onShareTrip!(trip),
-            ),
+
+          ),
+        );
+      },
     );
-  },
-);
   }
 }
 

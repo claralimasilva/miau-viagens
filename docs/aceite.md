@@ -1,6 +1,6 @@
 # Matriz de aceite — Miau Viagens
 
-O = obrigatório no batch indicado; C = condicional ao gatilho indicado (não simular); N/A = não aplicável, com justificativa. Batch 1 mesclado e publicado 0.1.6 (CI de main verde; QA físico pendente); Batch 2 mesclado; Batch 3 em revisão, demais não iniciados. SDK fornece tema, welcome, adaptadores de conta/privacidade/atualização; consumidor é responsável por dados, autorização e integrações. Android primeiro, sem web/PWA nesta etapa. Público: viajantes solos, casais e grupos. Dados locais por padrão, sincronização/backup opt-in; documentos sensíveis exclusivamente locais. Nenhuma operação de agência.
+O = obrigatório no batch indicado; C = condicional ao gatilho indicado (não simular); N/A = não aplicável, com justificativa. Batches 1–12 integrados na main; Batch 13 em revisão. QA físico e requisitos condicionais ainda pendentes conforme auditoria. SDK fornece tema, welcome, adaptadores de conta/privacidade/atualização; consumidor é responsável por dados, autorização e integrações. Android primeiro, sem web/PWA nesta etapa. Público: viajantes solos, casais e grupos. Dados locais por padrão, sincronização/backup opt-in; documentos sensíveis exclusivamente locais. Nenhuma operação de agência.
 
 | Batch | Classe / requisito | Critério de aceite verificável e dependência |
 |---|---|---|
@@ -35,4 +35,4 @@ O = obrigatório no batch indicado; C = condicional ao gatilho indicado (não si
 | Backlog | C Avançado | Gmail (escopo mínimo e revisão), OCR (preferir local), preço/comparação/IA/otimização geográfica (fontes/licença/custo/privacidade), conversor, PDF, link público com expiração/revogação, retrospectiva Patinhas do Ano: avaliar viabilidade antes de aceitar implementação; sem scraping frágil ou compra automática. |
 
 ## Gates e estado
-Cada item requer teste ou evidência identificada no PR, dependência técnica/autorização e pendência física explícita. Os critérios não constituem implementação. Nesta entrega Batch 12 em revisão; passaporte local, mapa de territórios offline, backup local com carimbos e widget Android, CI e QA físico pendentes. Batch 11 publicado; backup S3 permanece desligado. Não mesclar/publicar sem Clara.
+Cada item requer teste ou evidência identificada no PR, dependência técnica/autorização e pendência física explícita. Os critérios não constituem implementação. Nesta entrega Batch 13 em revisão; ver docs/batch-13.md e docs/central-miau-handoff.md. Backup S3 permanece desligado. Não mesclar/publicar sem Clara.

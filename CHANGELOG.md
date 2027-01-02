@@ -1,4 +1,9 @@
 # Histórico
+## 0.13.0 — Batch 13 (candidato)
+- Falha de capa isolada por viagem, preservação da referência e reparo explícito.
+- Lista de viagens construída sob demanda, atualização de widget sem perder invalidações, tela de recuperação rolável.
+- Gate nativo e contrato de privacidade Android obrigatórios antes do release. Auditoria e checklist de lançamento.
+
 ## 0.12.0 — Batch 12 (proposto)
 - Passaporte com carimbos de visitas explicitamente confirmadas, conquistas, mapa de cidades e retrospectiva por ano.
 - Widget Android opcional com total de carimbos e acesso ao passaporte.

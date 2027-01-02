@@ -93,7 +93,7 @@ class _BootstrapState extends State<Bootstrap> {
                   child: snapshot.hasError
                       ? SingleChildScrollView(
                           child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                            mainAxisSize: MainAxisSize.min,
                           children: [
                             const Text(
                               'Não foi possível abrir os dados locais. '
@@ -108,7 +108,7 @@ class _BootstrapState extends State<Bootstrap> {
                               child: const Text('Tentar novamente'),
                             ),
                           ],
-                        ),
+                          ),
                         )
                       : const CircularProgressIndicator(
                           semanticsLabel: 'Abrindo dados locais',
