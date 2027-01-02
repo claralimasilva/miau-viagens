@@ -65,6 +65,10 @@ void main() {
       await tester.pumpAndSettle();
       final selectTrip = find.widgetWithText(CheckboxListTile, 'Viagem Lisboa');
       await tester.scrollUntilVisible(selectTrip, 120);
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(selectTrip), alignment: .5);
+      await tester.pumpAndSettle();
+      expect(selectTrip.hitTestable(), findsOneWidget);
       expect(tester.widget<CheckboxListTile>(selectTrip).value, isFalse);
       await tester.tap(selectTrip);
       await tester.pumpAndSettle();
@@ -76,6 +80,9 @@ void main() {
       );
       await tester.scrollUntilVisible(option, 150);
       await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(option), alignment: .5);
+      await tester.pumpAndSettle();
+      expect(option.hitTestable(), findsOneWidget);
       expect(tester.widget<CheckboxListTile>(option).value, isTrue);
       await tester.tap(option);
       await tester.pumpAndSettle();
@@ -86,6 +93,7 @@ void main() {
       final submit = find.text('Preparar backup local');
       await tester.scrollUntilVisible(submit, 150);
       await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(store.selection!.tripIds, [1]);
