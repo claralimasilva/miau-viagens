@@ -253,7 +253,7 @@ class _PassportPageState extends State<PassportPage> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const Text(
-              'Registre cidades em que você realmente esteve. Nenhuma visita é inferida do GPS, roteiro ou status da viagem.',
+              'Registre cidades em que você realmente esteve. Nenhum carimbo é criado automaticamente. Revise as sugestões e confirme cada visita.',
             ),
             FilledButton(
               onPressed: _busy || widget.trips.isEmpty || visits == null

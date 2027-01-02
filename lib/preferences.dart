@@ -3229,7 +3229,10 @@ class LocalDatabase extends GeneratedDatabase
         (SELECT coalesce(sum(length(envelope)),0) FROM vault_records) AS vault,
         (SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM place_search_cache) AS search
     ''').getSingle();
+    final pageSize = await customSelect('PRAGMA page_size').getSingle();
+    final freePages = await customSelect('PRAGMA freelist_count').getSingle();
     return {
+      'Páginas livres do SQLite (reutilizáveis)': pageSize.read<int>('page_size') * freePages.read<int>('freelist_count'),
       'Fotos e miniaturas do diário': sums.read<int>('photos'),
       'Relatos do diário': sums.read<int>('diary'),
       'Anexos do cofre': sums.read<int>('attachments'),

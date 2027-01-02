@@ -664,6 +664,36 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
         _dirty = true;
       });
       _queueDraft();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Não foi possível preencher a viagem pela agenda.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _suggestDestination() async {
+    if (_busy || _restoring || _draftFailed) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final suggestion = await chooseLocationSuggestion(context);
+      if (!mounted || suggestion == null) return;
+      if (suggestion.city.isEmpty) {
+        setState(() => _error = 'Não foi possível identificar a cidade. Informe o destino manualmente.');
+        return;
+      }
+      setState(() {
+        _destination.text = suggestion.city;
+        if (suggestion.country.isNotEmpty) {
+          _country.text = suggestion.country;
+          _kind = suggestion.countryCode == 'BR' ? TripKind.national : TripKind.international;
+        }
+        if (_title.text.trim().isEmpty) _title.text = suggestion.city;
+        _dirty = true;
+        _error = 'Destino sugerido pela posição aproximada. Confira os campos antes de salvar.';
+      });
+      _queueDraft();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Localização indisponível. Informe o destino manualmente.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -958,6 +988,8 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
                     });
                     _queueDraft();
                   }),
+                  if (!editing)
+                    TextButton.icon(onPressed: _busy ? null : _suggestDestination, icon: const MiauGlyph('map-pin'), label: const Text('Sugerir destino pela localização')),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,

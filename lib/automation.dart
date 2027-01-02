@@ -22,8 +22,8 @@ class CalendarTripSeed {
 }
 
 class CalendarTripSource {
-  const CalendarTripSource();
-  final CalendarProvider provider = const AndroidCalendarProvider();
+  const CalendarTripSource({this.provider = const AndroidCalendarProvider()});
+  final CalendarProvider provider;
 
   Future<List<CalendarTripSeed>> events(String calendar, DateTime from, DateTime to) async {
     final a = DateTime.utc(from.year, from.month, from.day);

@@ -1059,6 +1059,7 @@ class _OriginPageState extends State<_OriginPage> {
   }
 
   void _save() {
+    if (_locating) return;
     final point = Coordinates.parse(_lat.text, _lon.text);
     if (point == null) {
       setState(() => _error = 'Coordenadas inválidas.');
@@ -1083,12 +1084,13 @@ class _OriginPageState extends State<_OriginPage> {
             ListTile(
               title: Text(place.name),
               subtitle: Text(place.point!.display),
-              onTap: () =>
+              onTap: _locating ? null : () =>
                   Navigator.of(context)
                       .pop((point: place.point!, label: place.name)),
             ),
           TextField(
             controller: _lat,
+            enabled: !_locating,
             decoration: const InputDecoration(labelText: 'Latitude'),
             keyboardType: const TextInputType.numberWithOptions(
               decimal: true,
@@ -1098,6 +1100,7 @@ class _OriginPageState extends State<_OriginPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _lon,
+            enabled: !_locating,
             decoration: const InputDecoration(labelText: 'Longitude'),
             keyboardType: const TextInputType.numberWithOptions(
               decimal: true,
@@ -1106,7 +1109,7 @@ class _OriginPageState extends State<_OriginPage> {
           ),
           if (_error != null) Text(_error!),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _save, child: const Text('Usar coordenadas')),
+          FilledButton(onPressed: _locating ? null : _save, child: const Text('Usar coordenadas')),
         ],
       ),
     ),

@@ -12,10 +12,11 @@ import 'trips.dart';
 /// Local prefix suggestions only. No address service request while typing.
 class CitySuggestions extends StatefulWidget {
   const CitySuggestions({super.key,required this.controller,required this.onSelected,
-    this.enabled = true});
+    this.enabled = true,this.search});
   final TextEditingController controller;
   final ValueChanged<PlaceMatch> onSelected;
   final bool enabled;
+  final Future<List<PlaceMatch>> Function(String)? search;
   @override
   State<CitySuggestions> createState()=>_CitySuggestionsState();
 }
@@ -62,7 +63,7 @@ class _CitySuggestionsState extends State<CitySuggestions> {
     final query=_last;
     _running=true;
     try{
-      final matches=await const OfflineCityIndex().search(query);
+      final matches=await (widget.search ?? const OfflineCityIndex().search)(query);
       if(mounted&&widget.enabled&&token==_generation)setState(()=>_matches=matches.take(5).toList());
     }catch(_){/* The manual field and explicit search stay available. */}
     finally{
@@ -124,7 +125,7 @@ class _CalendarTripPickerState extends State<CalendarTripPicker>{
   }
   Future<void> _date(bool start)async{
     final chosen=await showDatePicker(context:context,initialDate:start?_from:_to,
-      firstDate:DateTime(1900),lastDate:DateTime(2200,12,31));
+      firstDate:DateTime(1900),lastDate:DateTime(2200,12,31),helpText:'Selecionar data',cancelText:'Cancelar',confirmText:'Confirmar');
     if(chosen==null||!mounted)return;
     setState((){
       if(start){_from=chosen;if(_to.isBefore(chosen))_to=chosen;}

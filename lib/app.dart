@@ -605,11 +605,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
 
   Future<void> _openStorage() async {
     final Object store = widget.trips;
-    if (_editorOpen || store is! StorageInspectionStore || store is! PlaceStore) return;
+    final storage = store is StorageInspectionStore ? store : null;
+    final places = store is PlaceStore ? store : null;
+    if (_editorOpen || storage == null || places == null) return;
     _editorOpen = true;
     try {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => StoragePage(store: store as StorageInspectionStore, places: store as PlaceStore)),
+        MaterialPageRoute(builder: (_) => StoragePage(store: storage, places: places)),
       );
     } finally {
       _editorOpen = false;
