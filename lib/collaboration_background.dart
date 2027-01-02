@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -306,12 +307,14 @@ class CollaborationBackground extends ChangeNotifier {
   String? _sessionKey;
   String? _account;
   String? _message;
+  bool? _pushRegistered;
 
   bool get enabled => _enabled;
   bool get notifications => _notifications;
   bool get loaded => _loaded;
   bool get configuring => _configuring || _running;
   String? get message => _message;
+  bool? get pushRegistered => _pushRegistered;
 
   /// Wait for an exclusive headless job already using SQLite / OAuth. The
   /// host registers the foreground engine before Dart begins database I/O.
@@ -383,6 +386,7 @@ class CollaborationBackground extends ChangeNotifier {
       _sessionKey = null;
       _enabled = false;
       _notifications = false;
+      _pushRegistered = null;
       notifyListeners();
       return;
     }
@@ -403,6 +407,11 @@ class CollaborationBackground extends ChangeNotifier {
       _notifications = valid && value?['notifications'] == true;
       _loaded = true;
       final scheduled = await _channel.invokeMethod<bool>('schedule', valid);
+      final push = await _channel.invokeMethod<bool>(
+        'pushEnabled',
+        _notifications,
+      );
+      _pushRegistered = push == true ? null : false;
       _message = valid && scheduled != true
           ? 'Android não aceitou o agendamento. Tente novamente.'
           : null;
@@ -417,6 +426,8 @@ class CollaborationBackground extends ChangeNotifier {
       if (_cloud.collaborationOwner != account ||
           _cloud.collaborationSessionKey != session) {
         unawaited(_loadSettings());
+      } else if (_enabled && _notifications && _cloud.owner == account) {
+        unawaited(kick());
       }
     }
   }
@@ -467,12 +478,30 @@ class CollaborationBackground extends ChangeNotifier {
       } else {
         await _channel.invokeMethod<void>('cancelNotification');
       }
-      if (enabled) await kick();
+      final pushAllowed = await _channel.invokeMethod<bool>(
+        'pushEnabled',
+        notifications,
+      );
+      _pushRegistered = pushAllowed == true ? null : false;
+      if (!notifications || pushAllowed != true) {
+        // Native gating is immediate, and the backend lease is removed
+        // if reachable. An offline registration expires automatically.
+        try {
+          await _cloud.bindCollaborationPush(account, session, null);
+        } catch (_) {
+          /* local gate + bounded lease */
+        }
+      }
     } catch (_) {
       _message = 'Não foi possível atualizar a sincronização automática.';
     } finally {
       _configuring = false;
       notifyListeners();
+      if (_enabled &&
+          _cloud.owner == account &&
+          _cloud.collaborationSessionKey == session) {
+        unawaited(kick());
+      }
     }
   }
 
@@ -489,6 +518,7 @@ class CollaborationBackground extends ChangeNotifier {
     }
     instance._enabled = false;
     instance._notifications = false;
+    instance._pushRegistered = null;
     instance._account = null;
     instance._sessionKey = null;
     instance.notifyListeners();
@@ -591,6 +621,55 @@ class CollaborationBackground extends ChangeNotifier {
           await active()) {
         await _channel.invokeMethod<void>('notify');
       }
+      // Bind only after a successful authorized list and watermark write:
+      // first-time registration must not turn an existing group into a
+      // notification, and an old session cannot register after logout.
+      if (current['notifications'] == true && await active()) {
+        try {
+          final allowed = await _channel.invokeMethod<bool>(
+            'pushEnabled',
+            true,
+          );
+          final token = allowed == true
+              ? await _channel
+                    .invokeMethod<String>('pushToken')
+                    .timeout(const Duration(seconds: 12))
+              : null;
+          if (token == null || !await active()) {
+            _pushRegistered = false;
+          } else {
+            final digest = sha256.convert(utf8.encode(token)).toString();
+            final last = current['pushBoundAt'];
+            final now = DateTime.now().millisecondsSinceEpoch;
+            final recent =
+                current['pushDigest'] == digest &&
+                last is int &&
+                last <= now &&
+                now - last < const Duration(days: 1).inMilliseconds;
+            _pushRegistered =
+                recent ||
+                await _cloud.bindCollaborationPush(account, session, token);
+            if (!recent && _pushRegistered == true && await active()) {
+              final latest = await _read();
+              if (latest?['account'] == account &&
+                  latest?['session'] == session &&
+                  latest?['enabled'] == true &&
+                  latest?['notifications'] == true) {
+                await _storage.write(
+                  key: _key,
+                  value: jsonEncode({
+                    ...latest!,
+                    'pushDigest': digest,
+                    'pushBoundAt': now,
+                  }),
+                );
+              }
+            }
+          }
+        } catch (_) {
+          _pushRegistered = false;
+        }
+      }
       return result.retry;
     } on CoverCloudFailure catch (error) {
       // An OAuth failure is not a successful list; never purge drafts for
@@ -640,7 +719,7 @@ class CollabBackgroundControls extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               title: const Text('Notificações de alterações'),
               subtitle: const Text(
-                'Avisos genéricos, sem nome da viagem ou detalhes dos participantes.',
+                'Avisos push genéricos, sem nome da viagem ou detalhes dos participantes. A sincronização periódica continua como reserva.',
               ),
               value: state.notifications,
               onChanged: state.configuring || CoverCloud.instance.owner == null
@@ -648,6 +727,12 @@ class CollabBackgroundControls extends StatelessWidget {
                   : (value) =>
                         state.configure(enabled: true, notifications: value),
             ),
+          if (state.enabled && state.notifications)
+            Text(switch (state.pushRegistered) {
+              true => 'Notificações push configuradas.',
+              false => 'Push indisponível no momento. A sincronização periódica continua.',
+              null => 'Ativação do push pendente de sincronização.',
+            }, style: Theme.of(context).textTheme.bodySmall),
           if (state._running)
             const Text('Sincronizando alterações compartilhadas…'),
           if (state.message case final message?)

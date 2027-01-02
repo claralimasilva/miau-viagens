@@ -121,6 +121,15 @@ public final class CollaborationBackgroundJob extends JobService {
                             result.error("background", "Agendamento não permitido.", null);
                         }
                         break;
+                    case "pushEnabled":
+                        if (canContinue(run)) CollaborationBackgroundBridge.setPushEnabled(
+                            run.service, Boolean.TRUE.equals(call.arguments), result);
+                        else result.success(false);
+                        break;
+                    case "pushToken":
+                        if (canContinue(run)) CollaborationBackgroundBridge.pushToken(run.service, result);
+                        else result.success(null);
+                        break;
                     case "shouldContinue":
                         result.success(canContinue(run));
                         break;

@@ -1,0 +1,6 @@
+<resources>
+    <string name="google_app_id" translatable="false">1:913202929549:android:c56a29899d5a934ad1e7c4</string>
+    <string name="gcm_defaultSenderId" translatable="false">913202929549</string>
+    <string name="google_api_key" translatable="false">AIzaSyA8kTA_Ajx7RgY-e-iBIGyf9gfKNHtP6jI</string>
+    <string name="project_id" translatable="false">miauboxd</string>
+</resources>

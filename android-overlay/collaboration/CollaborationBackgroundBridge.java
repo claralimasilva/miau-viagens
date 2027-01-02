@@ -15,6 +15,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.PersistableBundle;
+import com.google.firebase.messaging.FirebaseMessaging;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodChannel;
 
@@ -27,6 +28,7 @@ public final class CollaborationBackgroundBridge {
     static final String CHANNEL = "br.com.miau.viagens/collaboration-background";
     static final int PERIODIC_JOB = 73490;
     static final int IMMEDIATE_JOB = 73491;
+    static final int PUSH_JOB = 73493;
     private static final int NOTIFICATION = 73492;
     private static final int NOTIFICATION_PERMISSION = 7349;
     private static final String NOTIFICATION_CHANNEL = "miau_viagens_colaboracao";
@@ -64,6 +66,12 @@ public final class CollaborationBackgroundBridge {
                         break;
                     case "schedule":
                         result.success(schedule(activity, Boolean.TRUE.equals(call.arguments)));
+                        break;
+                    case "pushEnabled":
+                        setPushEnabled(activity, Boolean.TRUE.equals(call.arguments), result);
+                        break;
+                    case "pushToken":
+                        pushToken(activity, result);
                         break;
                     case "kick":
                         kick(activity);
@@ -137,15 +145,19 @@ public final class CollaborationBackgroundBridge {
 
     static boolean schedule(Context context, boolean enabled) {
         final JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler == null) return false;
         if (!enabled) {
+            disablePush(context);
             prefs(context).edit().clear().commit();
-            scheduler.cancel(PERIODIC_JOB);
-            scheduler.cancel(IMMEDIATE_JOB);
+            if (scheduler != null) {
+                scheduler.cancel(PERIODIC_JOB);
+                scheduler.cancel(IMMEDIATE_JOB);
+                scheduler.cancel(PUSH_JOB);
+            }
             CollaborationBackgroundJob.cancel();
             cancelNotification(context);
             return true;
         }
+        if (scheduler == null) return false;
         final long version = appVersion(context);
         if (version < 0L) return false;
         if (!prefs(context).edit().putBoolean("enabled", true).putLong("version", version).commit())
@@ -180,6 +192,82 @@ public final class CollaborationBackgroundBridge {
             .setPersisted(true)
             .setExtras(extras)
             .build());
+    }
+
+    static boolean pushAllowed(Context context) {
+        if (!enabled(context) || !prefs(context).getBoolean("push", false)) return false;
+        final NotificationManager manager = notificationManager(context);
+        if (manager == null || (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled())) return false;
+        if (Build.VERSION.SDK_INT >= 26) {
+            final NotificationChannel channel = manager.getNotificationChannel(NOTIFICATION_CHANNEL);
+            if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        return Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(
+            Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static com.google.android.gms.tasks.Task<Void> deleting;
+    static void disablePush(Context context) {
+        final boolean wasEnabled = prefs(context).getBoolean("push", false);
+        prefs(context).edit().remove("push").commit();
+        if (wasEnabled) deletePushToken();
+    }
+
+    private static void deletePushToken() {
+        try {
+            if (deleting == null || deleting.isComplete())
+                deleting = FirebaseMessaging.getInstance().deleteToken();
+        } catch (RuntimeException | LinkageError ignored) { /* periodic fallback */ }
+    }
+
+    static void setPushEnabled(Context context, boolean requested, MethodChannel.Result result) {
+        if (!requested) {
+            disablePush(context);
+            result.success(false);
+            return;
+        }
+        if (!enabled(context) || !prefs(context).edit().putBoolean("push", true).commit()
+                || !pushAllowed(context)) {
+            disablePush(context);
+            result.success(false);
+            return;
+        }
+        result.success(true);
+    }
+
+    static void pushToken(Context context, MethodChannel.Result result) {
+        if (!pushAllowed(context)) { result.success(null); return; }
+        try {
+            if (deleting != null && !deleting.isComplete()) {
+                deleting.addOnCompleteListener(task -> pushToken(context, result));
+                return;
+            }
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (task.isSuccessful() && pushAllowed(context)) result.success(task.getResult());
+                else result.success(null);
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            result.success(null);
+        }
+    }
+
+    static void kickPush(Context context, boolean highPriority) {
+        if (!pushAllowed(context)) return;
+        final JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null || CollaborationBackgroundJob.isRunning()
+                || scheduler.getPendingJob(PUSH_JOB) != null) return;
+        if (Build.VERSION.SDK_INT >= 31 && highPriority) {
+            try {
+                final PersistableBundle extras = new PersistableBundle();
+                extras.putLong("version", appVersion(context));
+                final JobInfo job = new JobInfo.Builder(PUSH_JOB,
+                    new ComponentName(context, CollaborationBackgroundJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setExpedited(true).setExtras(extras).build();
+                if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) return;
+            } catch (RuntimeException ignored) { /* quota or unsupported expedited work */ }
+        }
+        kick(context);
     }
 
     private static NotificationManager notificationManager(Context context) {
