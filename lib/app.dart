@@ -12,6 +12,8 @@ import 'itinerary.dart';
 import 'itinerary_page.dart';
 import 'packing.dart';
 import 'packing_page.dart';
+import 'places.dart';
+import 'places_page.dart';
 import 'preferences.dart';
 import 'reservations.dart';
 import 'reservations_page.dart';
@@ -161,6 +163,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   bool _loadError = false;
   bool _loading = false;
   bool _editorOpen = false;
+  int _placesRevision = 0;
   int? _packingSummaryId;
   PackingProgress? _packingSummary;
   int _packingRequest = 0;
@@ -348,6 +351,28 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openPlaces(Trip trip) async {
+    final Object store = widget.trips;
+    if (store is! PlaceStore || _editorOpen || trip.id == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => PlacesPage(
+            store: store,
+            trip: trip,
+            itinerary: widget.trips is ItineraryStore
+                ? widget.trips as ItineraryStore
+                : null,
+          ),
+        ),
+      );
+      if (mounted) setState(() => _placesRevision++);
+    } finally {
+      _editorOpen = false;
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -419,6 +444,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                             onPacking: widget.trips is PackingStore
                                 ? () => _openPacking(next)
                                 : null,
+                            onPlaces: widget.trips is PlaceStore
+                                ? () => _openPlaces(next)
+                                : null,
                             packingProgress: _packingSummaryId == next.id
                                 ? _packingSummary
                                 : null,
@@ -467,16 +495,25 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       onPacking: widget.trips is PackingStore
                           ? _openPacking
                           : null,
+                      onPlaces: widget.trips is PlaceStore ? _openPlaces : null,
                     ),
-                  const _Page(
-                    key: PageStorageKey('explore'),
-                    children: [
-                      _Empty(
-                        title: 'Nenhum lugar salvo',
-                        description: 'Mapas e favoritos serão disponibilizados no Batch 7.',
-                      ),
-                    ],
-                  ),
+                  if (widget.trips is PlaceStore)
+                    PlacesPage(
+                      key: const PageStorageKey('explore'),
+                      store: widget.trips as PlaceStore,
+                      embedded: true,
+                      revision: _placesRevision,
+                    )
+                  else
+                    const _Page(
+                      key: PageStorageKey('explore'),
+                      children: [
+                        _Empty(
+                          title: 'Nenhum lugar salvo',
+                          description: 'Mapas e favoritos indisponíveis neste armazenamento.',
+                        ),
+                      ],
+                    ),
                   const _Page(
                     key: PageStorageKey('diary'),
                     children: [

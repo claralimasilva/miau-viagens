@@ -19,11 +19,16 @@ if "android.permission.INTERNET" not in text:
 permissions += '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
 permissions += '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n'
 permissions += '    <uses-permission android:name="android.permission.CAMERA" />\n'
+permissions += '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n'
+permissions += '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
+permissions += '    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n'
+
 permissions += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
 # Keep the generated Flutter metadata/theme, icon references and activity configuration.
 assert text.count("<application") == 1
 text = text.replace("<application", permissions + "    <application", 1)
 provider = """
+        <activity android:name=".PlacesMapActivity" android:exported="false" />
         <activity android:name=".VaultQrCaptureActivity"
             android:exported="false" android:theme="@style/zxing_CaptureTheme" />
         <provider
@@ -77,6 +82,7 @@ class MainActivity : FlutterActivity() {
     private var covers: CoverPicker? = null
     private var statements: StatementPicker? = null
     private var vault: VaultBridge? = null
+    private var places: PlacesBridge? = null
     private var callback: String? = null
     private var accountChannel: MethodChannel? = null
     private fun captureCallback(intent: Intent?) {
@@ -99,6 +105,7 @@ class MainActivity : FlutterActivity() {
         covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         statements = StatementPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        places = PlacesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         captureCallback(intent)
         accountChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.miau.viagens/cover-account")
         accountChannel?.setMethodCallHandler { call, result ->
@@ -120,6 +127,7 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
     override fun onDestroy() {
+        places?.destroy()
         vault?.destroy()
         super.onDestroy()
     }
@@ -141,10 +149,15 @@ shutil.copy2(root / "android-overlay/covers/CoverPicker.java", java_dir / "Cover
 shutil.copy2(root / "android-overlay/finance/StatementPicker.java", java_dir / "StatementPicker.java")
 for name in ("VaultBridge.java", "VaultQr.java", "VaultQrCaptureActivity.java", "VaultUrlImport.java"):
     shutil.copy2(root / "android-overlay/vault" / name, java_dir / name)
+for name in ("PlacesBridge.java", "PlacesMapActivity.java", "PlacesLiveLocation.java",
+             "OfflineMapBudget.java", "OfflineMapRegions.java", "PlacesRoadRoute.java", "PlacesRouteData.java"):
+    shutil.copy2(root / "android-overlay/places" / name, java_dir / name)
 test_dir = app / "src/test/java/br/com/miau/viagens"
 test_dir.mkdir(parents=True, exist_ok=True)
 for test_name in ("VaultUrlImportTest.java", "VaultQrTest.java"):
     shutil.copy2(root / "android-overlay/vault-tests" / test_name, test_dir / test_name)
+for test_name in ("OfflineMapBudgetTest.java", "PlacesRouteDataTest.java"):
+    shutil.copy2(root / "android-overlay/places-tests" / test_name, test_dir / test_name)
 xml_dir = main / "res/xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "viagens_update_paths.xml", xml_dir / "viagens_update_paths.xml")
@@ -152,7 +165,7 @@ shutil.copy2(root / "android-overlay/vault/viagens_data_extraction.xml", xml_dir
 
 gradle = app / "build.gradle.kts"
 gradle_text = gradle.read_text()
-dependency = 'implementation("androidx.core:core:1.15.0")\n    implementation("androidx.exifinterface:exifinterface:1.4.2")\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    testImplementation("junit:junit:4.13.2")'
+dependency = 'implementation("androidx.core:core:1.15.0")\n    implementation("androidx.exifinterface:exifinterface:1.4.2")\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    implementation("org.maplibre.gl:android-sdk:11.8.0")\n    testImplementation("junit:junit:4.13.2")\n    testImplementation("org.json:json:20240303")'
 assert dependency not in gradle_text
 if re.search(r"(?m)^dependencies\s*\{", gradle_text):
     gradle_text = re.sub(

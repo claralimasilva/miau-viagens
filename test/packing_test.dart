@@ -367,6 +367,16 @@ void main() {
     );
     // Reconstruct the v6 schema exactly before reopening through the migration.
     await db.customStatement('DROP TABLE packing_volumes');
+    // This fixture starts with the current onCreate and then reconstructs
+    // v6. v8 tables did not exist in a genuine v6 database.
+    for (final table in [
+      'activity_pins',
+      'trip_places',
+      'place_search_cache',
+      'saved_places',
+    ]) {
+      await db.customStatement('DROP TABLE $table');
+    }
     await db.customStatement('PRAGMA user_version = 6');
     await db.close();
     db = LocalDatabase(NativeDatabase(file));

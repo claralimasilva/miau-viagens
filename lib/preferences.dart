@@ -10,6 +10,7 @@ import 'finance.dart';
 import 'itinerary.dart';
 import 'packing.dart';
 import 'packing_drafts.dart';
+import 'places.dart';
 import 'reservations.dart';
 import 'trips.dart';
 
@@ -46,7 +47,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v7 adds individual luggage volumes without changing legacy weights.
+/// Schema v8 adds saved places, trip pins and bounded geocoding cache.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -58,12 +59,13 @@ class LocalDatabase extends GeneratedDatabase
         ReservationStore,
         PackingStore,
         PackingVolumeStore,
-        PackingDraftStore {
+        PackingDraftStore,
+        PlaceStore {
   LocalDatabase(super.executor, {this.coverDirectory});
   final Directory? coverDirectory;
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -90,9 +92,10 @@ class LocalDatabase extends GeneratedDatabase
       await _createVault();
       await _createPacking();
       await _createPackingVolumes();
+      await _createPlaces();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 7) {
+      if (from < 1 || from >= to || to != 8) {
         throw StateError('Migração não suportada: $from → $to');
       }
       await transaction(() async {
@@ -104,7 +107,8 @@ class LocalDatabase extends GeneratedDatabase
         if (from < 4) await _createFinance();
         if (from < 5) await _createVault();
         if (from < 6) await _createPacking();
-        await _createPackingVolumes();
+        if (from < 7) await _createPackingVolumes();
+        await _createPlaces();
       });
     },
   );
@@ -471,6 +475,8 @@ class LocalDatabase extends GeneratedDatabase
       await customStatement('DELETE FROM packing_allowances WHERE trip_id=?', [
         id,
       ]);
+      await customStatement('DELETE FROM activity_pins WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM trip_places WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -588,12 +594,18 @@ class LocalDatabase extends GeneratedDatabase
 
   @override
   Future<void> deleteActivity(int tripId, int id) async {
-    final changed = await customUpdate(
-      'DELETE FROM itinerary_activities WHERE id=? AND trip_id=?',
-      variables: [Variable<int>(id), Variable<int>(tripId)],
-      updates: const {},
-    );
-    if (changed != 1) throw StateError('Atividade não encontrada');
+    await transaction(() async {
+      final changed = await customUpdate(
+        'DELETE FROM itinerary_activities WHERE id=? AND trip_id=?',
+        variables: [Variable<int>(id), Variable<int>(tripId)],
+        updates: const {},
+      );
+      if (changed != 1) throw StateError('Atividade não encontrada');
+      await customStatement(
+        'DELETE FROM activity_pins WHERE trip_id=? AND activity_id=?',
+        [tripId, id],
+      );
+    });
   }
 
   @override
@@ -1307,4 +1319,213 @@ class LocalDatabase extends GeneratedDatabase
       );
     });
   }
+
+  Future<void> _createPlaces() async {
+    await customStatement('''
+      CREATE TABLE saved_places (
+        id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE trip_places (
+        trip_id INTEGER NOT NULL,
+        place_id TEXT NOT NULL,
+        PRIMARY KEY (trip_id,place_id)
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE activity_pins (
+        trip_id INTEGER NOT NULL,
+        activity_id INTEGER NOT NULL,
+        place_id TEXT NOT NULL,
+        PRIMARY KEY (trip_id,activity_id)
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE place_search_cache (
+        query TEXT PRIMARY KEY,
+        checked INTEGER NOT NULL,
+        payload TEXT NOT NULL
+      )
+    ''');
+  }
+
+  @override
+  Future<List<SavedPlace>> listPlaces() async {
+    final rows = await customSelect(
+      'SELECT payload FROM saved_places ORDER BY rowid',
+    ).get();
+    return [
+      for (final row in rows)
+        SavedPlace.fromJson(
+          Map<String, dynamic>.from(
+            jsonDecode(row.read<String>('payload')) as Map,
+          ),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> savePlace(SavedPlace place, {required bool editing}) async {
+    final error = place.validate();
+    if (error != null) throw ArgumentError(error);
+    await transaction(() async {
+      final payload = jsonEncode(place.toJson());
+      if (editing) {
+        final changed = await customUpdate(
+          'UPDATE saved_places SET payload=? WHERE id=?',
+          variables: [Variable<String>(payload), Variable<String>(place.id)],
+          updates: const {},
+        );
+        if (changed != 1) throw StateError('Lugar não encontrado');
+      } else {
+        final count = await customSelect(
+          'SELECT count(*) AS n FROM saved_places',
+        ).getSingle();
+        if (count.read<int>('n') >= 2000) throw StateError('Limite de lugares');
+        await customStatement(
+          'INSERT INTO saved_places(id,payload) VALUES(?,?)',
+          [place.id, payload],
+        );
+      }
+    });
+  }
+
+  @override
+  Future<void> deletePlace(String id) async {
+    await transaction(() async {
+      final changed = await customUpdate(
+        'DELETE FROM saved_places WHERE id=?',
+        variables: [Variable<String>(id)],
+        updates: const {},
+      );
+      if (changed != 1) throw StateError('Lugar não encontrado');
+      await customStatement('DELETE FROM trip_places WHERE place_id=?', [id]);
+      await customStatement('DELETE FROM activity_pins WHERE place_id=?', [id]);
+    });
+  }
+
+  @override
+  Future<List<String>> listTripPlaces(int tripId) async {
+    final rows = await customSelect(
+      'SELECT place_id FROM trip_places WHERE trip_id=? ORDER BY rowid',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return [for (final row in rows) row.read<String>('place_id')];
+  }
+
+  Future<void> _requirePlace(String id) async {
+    final row = await customSelect(
+      'SELECT id FROM saved_places WHERE id=?',
+      variables: [Variable<String>(id)],
+    ).getSingleOrNull();
+    if (row == null) throw StateError('Lugar não encontrado');
+  }
+
+  @override
+  Future<void> linkTripPlace(int tripId, String id, bool linked) async {
+    await transaction(() async {
+      await _requirePackingTrip(tripId);
+      if (linked) {
+        await _requirePlace(id);
+        await customStatement(
+          'INSERT OR IGNORE INTO trip_places(trip_id,place_id) VALUES(?,?)',
+          [tripId, id],
+        );
+      } else {
+        await customStatement(
+          'DELETE FROM trip_places WHERE trip_id=? AND place_id=?',
+          [tripId, id],
+        );
+      }
+    });
+  }
+
+  @override
+  Future<List<ActivityPin>> listActivityPins(int tripId) async {
+    final rows = await customSelect(
+      'SELECT p.activity_id,p.place_id FROM activity_pins p JOIN itinerary_activities a ON a.id=p.activity_id AND a.trip_id=p.trip_id WHERE p.trip_id=?',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return [
+      for (final row in rows)
+        ActivityPin(row.read<int>('activity_id'), row.read<String>('place_id')),
+    ];
+  }
+
+  @override
+  Future<void> linkActivityPin(
+    int tripId,
+    int activityId,
+    String? placeId,
+  ) async {
+    await transaction(() async {
+      final activity = await customSelect(
+        'SELECT id FROM itinerary_activities WHERE trip_id=? AND id=?',
+        variables: [Variable<int>(tripId), Variable<int>(activityId)],
+      ).getSingleOrNull();
+      if (activity == null) throw StateError('Atividade não encontrada');
+      if (placeId == null) {
+        await customStatement(
+          'DELETE FROM activity_pins WHERE trip_id=? AND activity_id=?',
+          [tripId, activityId],
+        );
+      } else {
+        await _requirePlace(placeId);
+        await customStatement(
+          'INSERT INTO activity_pins(trip_id,activity_id,place_id) VALUES(?,?,?) ON CONFLICT(trip_id,activity_id) DO UPDATE SET place_id=excluded.place_id',
+          [tripId, activityId, placeId],
+        );
+      }
+    });
+  }
+
+  @override
+  Future<PlaceSearchCache?> loadPlaceSearch(String query) async {
+    final row = await customSelect(
+      'SELECT checked,payload FROM place_search_cache WHERE query=?',
+      variables: [Variable<String>(query)],
+    ).getSingleOrNull();
+    if (row == null) return null;
+    final matches = (jsonDecode(row.read<String>('payload')) as List)
+        .map(
+          (item) => PlaceMatch.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList();
+    return PlaceSearchCache(
+      DateTime.fromMillisecondsSinceEpoch(
+        row.read<int>('checked'),
+        isUtc: true,
+      ),
+      matches,
+    );
+  }
+
+  @override
+  Future<void> savePlaceSearch(String query, PlaceSearchCache cache) async {
+    if (query.length < 3 ||
+        query.length > 200 ||
+        cache.matches.length > 8 ||
+        cache.matches.any((m) => !m.valid)) {
+      throw ArgumentError('Cache inválido');
+    }
+    await transaction(() async {
+      await customStatement(
+        'INSERT INTO place_search_cache(query,checked,payload) VALUES(?,?,?) ON CONFLICT(query) DO UPDATE SET checked=excluded.checked,payload=excluded.payload',
+        [
+          query,
+          cache.checked.millisecondsSinceEpoch,
+          jsonEncode(cache.matches.map((m) => m.toJson()).toList()),
+        ],
+      );
+      await customStatement(
+        'DELETE FROM place_search_cache WHERE query NOT IN (SELECT query FROM place_search_cache ORDER BY checked DESC,rowid DESC LIMIT 100)',
+      );
+    });
+  }
+
+  @override
+  Future<void> clearPlaceSearch() =>
+      customStatement('DELETE FROM place_search_cache');
 }

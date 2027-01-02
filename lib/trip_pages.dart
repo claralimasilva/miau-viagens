@@ -71,6 +71,7 @@ class TripSummary extends StatelessWidget {
     this.onFinance,
     this.onReservations,
     this.onPacking,
+    this.onPlaces,
     this.packingProgress,
     this.highlight = false,
   });
@@ -82,6 +83,7 @@ class TripSummary extends StatelessWidget {
   final VoidCallback? onFinance;
   final VoidCallback? onReservations;
   final VoidCallback? onPacking;
+  final VoidCallback? onPlaces;
   final PackingProgress? packingProgress;
   final bool highlight;
 
@@ -162,6 +164,14 @@ class TripSummary extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            if (onPlaces != null) ...[
+              OutlinedButton(
+                key: ValueKey('trip-places-${trip.id}'),
+                onPressed: onPlaces,
+                child: const Text('Lugares e mapas'),
+              ),
+              const SizedBox(height: 8),
+            ],
             OutlinedButton(
               key: ValueKey('trip-open-${trip.id}'),
               onPressed: onOpen,
@@ -185,6 +195,7 @@ class TripsPage extends StatefulWidget {
     this.onFinance,
     this.onReservations,
     this.onPacking,
+    this.onPlaces,
   });
 
   final List<Trip> trips;
@@ -195,6 +206,7 @@ class TripsPage extends StatefulWidget {
   final ValueChanged<Trip>? onFinance;
   final ValueChanged<Trip>? onReservations;
   final ValueChanged<Trip>? onPacking;
+  final ValueChanged<Trip>? onPlaces;
 
   @override
   State<TripsPage> createState() => _TripsPageState();
@@ -279,6 +291,9 @@ class _TripsPageState extends State<TripsPage> {
               onPacking: widget.onPacking == null
                   ? null
                   : () => widget.onPacking!(trip),
+              onPlaces: widget.onPlaces == null
+                  ? null
+                  : () => widget.onPlaces!(trip),
             ),
             const SizedBox(height: 12),
           ],
@@ -578,7 +593,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
     _confirming = true;
     final confirm = await _confirm(
       'Excluir viagem?',
-      'A viagem, sua capa, roteiro, finanças, documentos e bagagem serão removidos deste aparelho.',
+      'A viagem, sua capa, roteiro, finanças, documentos e bagagem serão removidos. Os lugares salvos permanecem em Explorar.',
       'Excluir',
     );
     _confirming = false;

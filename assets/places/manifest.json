@@ -1,0 +1,125 @@
+{
+  "source": "GeoNames cities5000, countryInfo, admin1CodesASCII",
+  "license": "CC BY 4.0",
+  "download_urls": [
+    "https://download.geonames.org/export/dump/cities5000.zip",
+    "https://download.geonames.org/export/dump/countryInfo.txt",
+    "https://download.geonames.org/export/dump/admin1CodesASCII.txt"
+  ],
+  "inputs_sha256": {
+    "miau-cities5000.zip": "fceef357d4fd49f2f4411b378cda06049b2369882e429a1089a127daf3dd5c17",
+    "miau-countryInfo.txt": "79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04",
+    "miau-admin1.txt": "f8f097f17c62ce2d751a235be3cae5ca5d099c5794d8eab3afb0385f08f05813"
+  },
+  "city_count": 70272,
+  "shards": {
+    "cities__.tsv.gz": {
+      "bytes": 5214,
+      "sha256": "84d82462d1dd51ba50d366de57d7a3430229a2238eccac957a636780dadd4453"
+    },
+    "cities_a.tsv.gz": {
+      "bytes": 125523,
+      "sha256": "987a08594d44a836fd0ce35fb6f460f7d3a6ec1cd5afe1adac7cf3c10c43039c"
+    },
+    "cities_b.tsv.gz": {
+      "bytes": 167189,
+      "sha256": "e848d7e65902fb2866c3503bff7f31bca3c20437de71eb2f8ac000f41a0706c6"
+    },
+    "cities_c.tsv.gz": {
+      "bytes": 142228,
+      "sha256": "5daf469d5744c3e357b8c0b5efba968510a72249960de7589867bdfcfecbae55"
+    },
+    "cities_d.tsv.gz": {
+      "bytes": 72214,
+      "sha256": "3191731027cc4bf4676f5476d48c8519149a76903effc1cc65837a546229e2b1"
+    },
+    "cities_e.tsv.gz": {
+      "bytes": 48394,
+      "sha256": "c58aa0bb6ceab3dea9ea60f2ca56bedfc8f0a904ed7925b5dec2eeb855ef7a17"
+    },
+    "cities_f.tsv.gz": {
+      "bytes": 43755,
+      "sha256": "0ce816d99a451decc68451b9c5a6b82c86b0bff41379bfeb061641b5207ebe0f"
+    },
+    "cities_g.tsv.gz": {
+      "bytes": 80036,
+      "sha256": "cd68e5ee352f4da271c5cceba065734f7327377cf0ad629ffb990332248be3a2"
+    },
+    "cities_h.tsv.gz": {
+      "bytes": 70375,
+      "sha256": "be2794a3faf28cfee704ef9513ac38e1a8570471d04fb470db7fc0caa176b352"
+    },
+    "cities_i.tsv.gz": {
+      "bytes": 39011,
+      "sha256": "f2ca0e2b5294c66e1f8983cdc024b49d19f048322c238e0aeca582defe5e8159"
+    },
+    "cities_j.tsv.gz": {
+      "bytes": 36505,
+      "sha256": "34c328a63f0a3ef5db65bd6f748aeb93220e686e21ac1d8e7661c6ef9ac67763"
+    },
+    "cities_k.tsv.gz": {
+      "bytes": 126615,
+      "sha256": "0d692c4bba40b5aa912fa8c5971db56339bd7a7aaf77ddc72550c0ba1f6e6bd4"
+    },
+    "cities_l.tsv.gz": {
+      "bytes": 100438,
+      "sha256": "fe75634f1edf883f3db8ce80f1fa2a5970356cfc1932b95d235921c10f917225"
+    },
+    "cities_m.tsv.gz": {
+      "bytes": 154227,
+      "sha256": "7e9c6ae982502115bc22a6a21749152a692e120ea6104320fc29d3af780fb09a"
+    },
+    "cities_n.tsv.gz": {
+      "bytes": 83863,
+      "sha256": "8c04a378242a8f1468e12dd414974beadeca9f442414cd3cacaaeb4aff40e67e"
+    },
+    "cities_o.tsv.gz": {
+      "bytes": 44481,
+      "sha256": "0f4cf9aeeb80ef541ff4537ee252f365f21f4dcab1843422574ca36752f9ea98"
+    },
+    "cities_p.tsv.gz": {
+      "bytes": 121433,
+      "sha256": "2cbcb872a5cd07336db98c42dbd8d25bac1446c6ab68174d8a3ba82b945e4887"
+    },
+    "cities_q.tsv.gz": {
+      "bytes": 14245,
+      "sha256": "1dd226992093389541c199791fa7d0d17c05f85fdb37027f2c0f6506215d0f14"
+    },
+    "cities_r.tsv.gz": {
+      "bytes": 65107,
+      "sha256": "cfd885bddfa66a8590b7ed95ae9581b3dc8d59ce50d57dd4f0ff2916945fd0e4"
+    },
+    "cities_s.tsv.gz": {
+      "bytes": 228079,
+      "sha256": "f63e1ad02ac37d09f9a54432e97926a688d74d57e03b778b31b0a0ed11e53e1f"
+    },
+    "cities_t.tsv.gz": {
+      "bytes": 105226,
+      "sha256": "8b569b0d2451d19d1736a309789b91466ec3e22a7309c59c683247e2700c7926"
+    },
+    "cities_u.tsv.gz": {
+      "bytes": 22591,
+      "sha256": "9c75631fc4dbb3d23e17af111ad734f0d18c8bfa74d4cdf0b36d9a8c527988fa"
+    },
+    "cities_v.tsv.gz": {
+      "bytes": 55771,
+      "sha256": "e8ae14d80499efbca31de38507f046bbf819eb58d4f0122b476235606d4d19c5"
+    },
+    "cities_w.tsv.gz": {
+      "bytes": 48164,
+      "sha256": "267063df343cebd30b385ea4d9407e351490b713a411ec9fb5bc98393600823f"
+    },
+    "cities_x.tsv.gz": {
+      "bytes": 7053,
+      "sha256": "25a55d7ef519401d7b97f0d4d05652fc078cfa7511458e4e22b1387ba7bce760"
+    },
+    "cities_y.tsv.gz": {
+      "bytes": 24993,
+      "sha256": "57a931bf43fb098df84cd7a00e3742e8af2480f305c0daaa7bb1fe263ae8d040"
+    },
+    "cities_z.tsv.gz": {
+      "bytes": 27144,
+      "sha256": "1cc55e0b5fcbe39b671e1e2170a841e7433be0f2a1eaced08c864f51bd603429"
+    }
+  }
+}
