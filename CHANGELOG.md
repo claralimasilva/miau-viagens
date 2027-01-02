@@ -1,4 +1,12 @@
 # Histórico
+## 0.11.0 — Batch 11 (proposto)
+- Conta Miau opcional por adaptador SDK e retorno OAuth existente; cancelamento explícito e visitante.
+- Backup portátil seletivo cifrado por senha, restauração transacional como cópias e deduplicação de conteúdo.
+- Sincronização bidirecional de atividades vinculadas à agenda Google selecionada, com conflitos explícitos, retomada e editor manual opcional.
+- Contrato portátil entre Miau Apps, com prévia e dados mínimos; receptores e envio direto dependem de validação separada.
+- Backup S3 cifrado e isolado, com quotas e retenção; flag desativada até validação de produção.
+- Minutas legais e componente de aceite versionado, ainda em revisão.
+
 ## 0.10.x — Push de colaboração
 - FCM para avisos genéricos de alterações compartilhadas, com autorização por sessão, registro opcional de dispositivo e sincronização periódica como reserva.
 - Correção da rota autorizada de colaboração da Conta Miau no gateway.

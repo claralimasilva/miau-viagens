@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
+import 'backup.dart';
+import 'backup_page.dart';
+import 'calendar_sync.dart';
 import 'cover_cloud_ui.dart';
 import 'collaboration.dart';
 import 'collaboration_page.dart';
@@ -189,6 +192,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _load();
     _startClock();
+    unawaited(_syncCalendar());
     if (widget.trips is TravelModeStore) {
       _travelBridge.onTap(() => unawaited(_consumeTravelTap()));
     }
@@ -198,6 +202,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     _clock?.cancel();
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
       _checkDate();
+      unawaited(_syncCalendar());
     });
   }
 
@@ -218,6 +223,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       _startClock();
       unawaited(_retainTravelReminders());
       unawaited(_consumeTravelTap());
+      unawaited(_syncCalendar());
     } else {
       _clock?.cancel();
     }
@@ -229,6 +235,17 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (widget.trips is TravelModeStore) _travelBridge.onTap(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _syncCalendar() async {
+    final store = widget.trips;
+    if (_editorOpen ||
+        store is! ItineraryStore ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    await CalendarSync.instance.synchronize(store, store as ItineraryStore);
+    if (mounted) unawaited(_retainTravelReminders());
   }
 
   Future<void> _load() async {
@@ -286,6 +303,16 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   Future<void> _openItinerary(Trip trip) async {
     final Object store = widget.trips;
     if (store is! ItineraryStore || _editorOpen || trip.id == null) return;
+    if (CalendarSync.instance.busy) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Sincronizando agenda. Tente abrir o roteiro novamente.',
+          ),
+        ),
+      );
+      return;
+    }
     _editorOpen = true;
     try {
       await Navigator.of(context).push<void>(
@@ -545,6 +572,39 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openBackup() async {
+    final Object store = widget.trips;
+    if (store is! BackupStore || _editorOpen || _trips == null) return;
+    _editorOpen = true;
+    try {
+      final changed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => BackupPage(store: store, trips: _trips!),
+        ),
+      );
+      if (mounted && changed == true) await _load();
+    } finally {
+      _editorOpen = false;
+      unawaited(_consumeTravelTap());
+    }
+  }
+
+  Future<void> _openIntegrations() async {
+    final Object store = widget.trips;
+    if (store is! ItineraryStore || _editorOpen || _trips == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CalendarHandoffPage(store: store, trips: _trips!),
+        ),
+      );
+    } finally {
+      _editorOpen = false;
+      unawaited(_consumeTravelTap());
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -729,6 +789,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     palette: widget.palette,
                     saving: widget.saving,
                     onChange: widget.onChange,
+                    onBackup: widget.trips is BackupStore && trips != null
+                        ? _openBackup
+                        : null,
+                    onIntegrations:
+                        widget.trips is ItineraryStore && trips != null
+                        ? _openIntegrations
+                        : null,
                   ),
                 ],
               ),
@@ -796,6 +863,8 @@ class _Empty extends StatelessWidget {
 
 class _Settings extends StatelessWidget {
   const _Settings({
+    this.onBackup,
+    this.onIntegrations,
     required this.preferences,
     required this.palette,
     required this.saving,
@@ -806,6 +875,8 @@ class _Settings extends StatelessWidget {
   final MiauPalette palette;
   final bool saving;
   final ValueChanged<Preferences> onChange;
+  final VoidCallback? onBackup;
+  final VoidCallback? onIntegrations;
 
   @override
   Widget build(BuildContext context) {
@@ -839,7 +910,17 @@ class _Settings extends StatelessWidget {
         const Divider(),
         const CoverCloudSettings(),
         const Divider(),
-        const Text('Modo visitante · Dados neste aparelho'),
+        if (onBackup != null)
+          OutlinedButton(
+            onPressed: onBackup,
+            child: const Text('Backup e restauração'),
+          ),
+        if (onIntegrations != null)
+          OutlinedButton(
+            onPressed: onIntegrations,
+            child: const Text('Integrações'),
+          ),
+        const Text('Dados pessoais neste aparelho · Conta opcional'),
         const Text('Desenvolvido por: Clara Cavalcante'),
       ],
     );

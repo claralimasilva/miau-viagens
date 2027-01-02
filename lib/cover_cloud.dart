@@ -115,6 +115,7 @@ class CoverCloud extends ChangeNotifier {
     Map<String, String>? form,
     Uint8List? body,
     bool jsonBody = false,
+    bool backupBody = false,
     String? token,
     int max = 1024 * 1024,
   }) async {
@@ -135,6 +136,8 @@ class CoverCloud extends ChangeNotifier {
         if (body != null) {
           req.headers.contentType = jsonBody
               ? ContentType.json
+              : backupBody
+              ? ContentType.binary
               : ContentType('image', 'jpeg');
           req.contentLength = body.length;
           req.add(body);
@@ -219,8 +222,12 @@ class CoverCloud extends ChangeNotifier {
       .encode(List<int>.generate(32, (_) => Random.secure().nextInt(256)))
       .replaceAll('=', '');
 
-  Future<void> startLogin() => _run(() async {
-    if (collaborationOwner != null) return;
+  Future<Uri> _beginLogin() async {
+    if (collaborationOwner != null) {
+      throw const CoverCloudFailure(
+        'Saia da conta atual antes de entrar novamente.',
+      );
+    }
     final state = _random(), verifier = _random();
     final challenge = base64Url
         .encode(sha256.convert(ascii.encode(verifier)).bytes)
@@ -234,7 +241,7 @@ class CoverCloud extends ChangeNotifier {
         'client': _client,
       }),
     );
-    final uri = Uri.parse('$_origin/auth/v1/oauth/authorize').replace(
+    return Uri.parse('$_origin/auth/v1/oauth/authorize').replace(
       queryParameters: {
         'response_type': 'code',
         'client_id': _client,
@@ -245,6 +252,9 @@ class CoverCloud extends ChangeNotifier {
         'code_challenge_method': 'S256',
       },
     );
+  }
+
+  Future<void> _openLogin(Uri uri) async {
     try {
       await _channel.invokeMethod<void>('open', uri.toString());
       message = 'Conclua o acesso no navegador e retorne.';
@@ -252,6 +262,19 @@ class CoverCloud extends ChangeNotifier {
       await _storage.delete(key: '${_scope}_pending');
       rethrow;
     }
+  }
+
+  Future<Uri> beginLogin() => _run(_beginLogin);
+  Future<void> openLogin(Uri uri) => _run(() => _openLogin(uri));
+  Future<void> completeLogin(Uri uri) => _run(() => _callback(uri.toString()));
+  Future<void> cancelLogin() => _run(() async {
+    await _storage.delete(key: '${_scope}_pending');
+    message = 'Acesso cancelado. Os dados locais foram mantidos.';
+  });
+
+  Future<void> startLogin() => _run(() async {
+    if (collaborationOwner != null) return;
+    await _openLogin(await _beginLogin());
   });
 
   Future<void> _accept(
@@ -756,6 +779,47 @@ class CoverCloud extends ChangeNotifier {
     return owner == account &&
         collaborationSessionKey == session &&
         jsonDecode(utf8.decode(raw)) == true;
+  });
+
+  /// Backup uses the same OAuth authority but a dedicated endpoint and IAM
+  /// prefix. No generic URL, bearer export or cover permission is exposed.
+  Future<Uint8List> backupRequest(
+    String expectedOwner,
+    String expectedKey,
+    String method, {
+    Map<String, String>? query,
+    Uint8List? body,
+    int max = 65536,
+  }) => _run(() async {
+    if (collaborationOwner != expectedOwner ||
+        collaborationSessionKey != expectedKey) {
+      throw const CoverCloudFailure('A conta mudou.', denied: true);
+    }
+    final token = await _access();
+    if (owner != expectedOwner || collaborationSessionKey != expectedKey) {
+      throw const CoverCloudFailure('A conta mudou.', denied: true);
+    }
+    Uint8List result;
+    try {
+      result = await _request(
+        method,
+        '/functions/v1/miau-viagens-backup',
+        query: query,
+        token: token,
+        body: body,
+        backupBody: true,
+        max: max,
+      );
+    } on CoverCloudFailure catch (error) {
+      if (error.statusCode == 401) {
+        await _endLocalSession(expectedOwner, expectedKey);
+      }
+      rethrow;
+    }
+    if (owner != expectedOwner || collaborationSessionKey != expectedKey) {
+      throw const CoverCloudFailure('A conta mudou.', denied: true);
+    }
+    return result;
   });
 
   Future<void> saveCover(Uint8List bytes) => _run(() async {

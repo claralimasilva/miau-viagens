@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'itinerary.dart';
+import 'calendar_sync.dart';
 import 'linked_reminders.dart';
 import 'travel_bridge.dart';
 import 'travel_mode.dart';
@@ -18,19 +21,52 @@ class ItineraryPage extends StatefulWidget {
   State<ItineraryPage> createState() => _ItineraryPageState();
 }
 
-class _ItineraryPageState extends State<ItineraryPage> {
+class _ItineraryPageState extends State<ItineraryPage>
+    with WidgetsBindingObserver {
   List<ItineraryActivity>? _activities;
   late String _day = widget.trip.start ?? civilIso(DateTime.now());
   bool _calendar = false;
   bool _busy = false;
   bool _loading = false;
   bool _editorOpen = false;
+  Timer? _calendarTimer;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+    _syncCalendar();
+    _calendarTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_syncCalendar());
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncCalendar();
+  }
+
+  @override
+  void dispose() {
+    _calendarTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _syncCalendar() async {
+    final store = widget.store;
+    if (_editorOpen || _busy || store is! TripStore) return;
+    setState(() => _busy = true);
+    try {
+      await CalendarSync.instance.synchronize(store as TripStore, store);
+      if (mounted && !_editorOpen) await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _load() async {
@@ -77,12 +113,15 @@ class _ItineraryPageState extends State<ItineraryPage> {
       if (mounted && changed == true) await _load();
     } finally {
       _editorOpen = false;
+      if (mounted) await _syncCalendar();
     }
   }
 
   Future<void> _map() async {
     final Object store = widget.store;
-    if (store is! PlaceStore || _editorOpen || _activities == null) return;
+    if (store is! PlaceStore || _editorOpen || _busy || _activities == null) {
+      return;
+    }
     _editorOpen = true;
     try {
       await Navigator.of(context).push<void>(
