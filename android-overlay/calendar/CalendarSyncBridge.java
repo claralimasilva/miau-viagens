@@ -59,6 +59,8 @@ final class CalendarSyncBridge {
                         case "calendars": value = calendars(); break;
                         case "read": value = read(checkedCalendar(call.argument("calendar")),
                             number(call.argument("event"))); break;
+                        case "tripEvents": value = tripEvents(checkedCalendar(call.argument("calendar")),
+                            number(call.argument("from")), number(call.argument("to"))); break;
                         case "events": value = events(checkedCalendar(call.argument("calendar")),
                             number(call.argument("from")), number(call.argument("to"))); break;
                         case "create": value = create(checkedCalendar(call.argument("calendar")), call.argument("value")); break;
@@ -168,6 +170,39 @@ final class CalendarSyncBridge {
             }
         }
         return list;
+    }
+    // Separate read-only projection: multi-day events must not enter the
+    // existing one-day activity synchronization contract.
+    private List<Map<String,Object>> tripEvents(long cal,long from,long to) {
+        if(to<=from||to-from>367L*86400000L)throw new IllegalArgumentException();
+        List<Map<String,Object>> list=new ArrayList<>();
+        try(Cursor c=activity.getContentResolver().query(Events.CONTENT_URI,EVENT,
+            Events.CALENDAR_ID+"=? AND "+Events.DTSTART+">=? AND "+Events.DTSTART+"<? AND "+Events.DELETED+"=0",
+            new String[]{Long.toString(cal),Long.toString(from),Long.toString(to)},Events.DTSTART)){
+            if(c==null)throw new IllegalStateException();
+            int examined=0;
+            while(c.moveToNext()&&list.size()<100&&examined++<500){
+                if(c.getInt(10)!=0||c.getInt(13)==Events.STATUS_CANCELED||
+                    !str(c,8).isEmpty()||!str(c,9).isEmpty()||!c.isNull(11)||
+                    !str(c,12).isEmpty()||c.isNull(3)||c.isNull(4))continue;
+                long start=c.getLong(3),end=c.getLong(4);
+                if(end<=start||end-start>366L*86400000L)continue;
+                String title=str(c,2).trim(),place=str(c,7).trim();
+                if(title.isEmpty()||title.length()>120||place.length()>200)continue;
+                String zone=c.getInt(6)!=0?"UTC":str(c,5);
+                if(!Arrays.asList(TimeZone.getAvailableIDs()).contains(zone)&&!zone.matches("GMT[+-][0-9]{2}:[0-9]{2}"))continue;
+                Calendar time=new GregorianCalendar(TimeZone.getTimeZone(zone),Locale.US);
+                time.setTimeInMillis(start);
+                String day=civil(time);
+                time.setTimeInMillis(end-1);
+                list.add(map("title",title,"place",place,"start",day,"end",civil(time)));
+            }
+        }
+        return list;
+    }
+    private static String civil(Calendar time){
+        return String.format(Locale.US,"%04d-%02d-%02d",time.get(Calendar.YEAR),
+            time.get(Calendar.MONTH)+1,time.get(Calendar.DAY_OF_MONTH));
     }
     private static ContentValues values(long cal,Map<String,Object> data) {
         String title=(String)data.get("title"),place=(String)data.get("place"),zone=(String)data.get("zone");
