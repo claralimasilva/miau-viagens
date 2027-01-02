@@ -158,6 +158,7 @@ begin
         or char_length(item->>'detail')>500
         or jsonb_typeof(item->'done') is distinct from 'boolean'
         or (item->>'day' is not null and (item->>'day' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+              or (item->>'day')::date not between date '1900-01-01' and date '2200-12-31'
               or (item->>'day')::date::text <> item->>'day')) then
        raise exception 'invalid item' using errcode='22023';
      end if;

@@ -234,7 +234,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver{
       if(!mounted||!_sameAccount)return;
       setState((){_remote=remote;_draft=response['accepted']==true?null:draft;
         _conflict=response['accepted']!=true;_error=_conflict?'O grupo foi alterado. Revise o conflito antes de enviar.':null;});
-    }catch(_){if(mounted)setState(()=>_error='Envio não confirmado. A fila será conferida novamente ao reconectar.');}
+    }catch(_){if(mounted)setState((){_remote=null;_draft=null;_error='Envio não confirmado. Reconecte e verifique o acesso; a fila persistente será conferida novamente.';});}
     finally{if(mounted)setState(()=>_busy=false);}
   }
 
