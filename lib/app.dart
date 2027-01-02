@@ -177,6 +177,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   bool _loadError = false;
   bool _loading = false;
   bool _editorOpen = false;
+  bool _hubOpen = false;
   bool _readingTravelTap = false;
   bool _travelTapAgain = false;
   Map<String, dynamic>? _pendingTravelTap;
@@ -499,7 +500,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       _travelTapAgain = true;
       return;
     }
-    if (_editorOpen) return;
+    if ((_editorOpen || _hubOpen)) return;
     _travelTapAgain = false;
     _readingTravelTap = true;
     try {
@@ -510,7 +511,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         } catch (_) {
           /* Android bridge may not be available. */
         }
-        if (!mounted || _editorOpen) return;
+        if (!mounted || (_editorOpen || _hubOpen)) return;
         if (_pendingPassportTap) {
           _pendingPassportTap = false;
           await _openPassport();
@@ -519,7 +520,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       }
       final tap = _pendingTravelTap ?? await _travelBridge.takeTap();
       if (!mounted || tap == null) return;
-      if (_editorOpen) {
+      if ((_editorOpen || _hubOpen)) {
         _pendingTravelTap = tap;
         return;
       }
@@ -534,7 +535,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       // A malformed or obsolete deep link never opens arbitrary content.
     } finally {
       _readingTravelTap = false;
-      if (mounted && !_editorOpen && _travelTapAgain) {
+      if (mounted && !(_editorOpen || _hubOpen) && _travelTapAgain) {
         _travelTapAgain = false;
         unawaited(_consumeTravelTap());
       }
@@ -673,6 +674,34 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openHub(Trip trip) async {
+    if (_editorOpen || _hubOpen || trip.id == null) return;
+    _hubOpen = true;
+    final store = widget.trips;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => TripHubPage(
+          trip: trip,
+          latest: () => _trips?.where((t) => t.id == trip.id).firstOrNull,
+          edit: _edit,
+          actions: [
+            if (store is ItineraryStore) TripHubAction('Roteiro', Icons.calendar_today_outlined, _openItinerary),
+            if (store is FinanceStore) TripHubAction('Orçamento', Icons.account_balance_wallet_outlined, _openFinance),
+            if (store is ReservationStore) TripHubAction('Reservas', Icons.confirmation_number_outlined, _openReservations),
+            if (store is PackingStore) TripHubAction('Bagagem', _icons[1], _openPacking),
+            if (store is PlaceStore) TripHubAction('Lugares', _icons[2], _openPlaces),
+            if (store is DiaryStore) TripHubAction('Memórias', _icons[3], _openDiary),
+          ],
+          travel: store is TravelModeStore ? _openTravel : null,
+          share: store is CollaborationStore ? _openCollaboration : null,
+        )),
+      );
+    } finally {
+      _hubOpen = false;
+      if (mounted) unawaited(_consumeTravelTap());
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -731,31 +760,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                           TripSummary(
                             trip: next,
                             today: _today,
-                            onOpen: () => _edit(next),
-                            onItinerary: widget.trips is ItineraryStore
-                                ? () => _openItinerary(next)
-                                : null,
-                            onFinance: widget.trips is FinanceStore
-                                ? () => _openFinance(next)
-                                : null,
-                            onReservations: widget.trips is ReservationStore
-                                ? () => _openReservations(next)
-                                : null,
-                            onPacking: widget.trips is PackingStore
-                                ? () => _openPacking(next)
-                                : null,
-                            onPlaces: widget.trips is PlaceStore
-                                ? () => _openPlaces(next)
-                                : null,
-                            onTravel: widget.trips is TravelModeStore
-                                ? () => _openTravel(next)
-                                : null,
-                            onDiary: widget.trips is DiaryStore
-                                ? () => _openDiary(next)
-                                : null,
-                            onShareTrip: widget.trips is CollaborationStore
-                                ? () => _openCollaboration(next)
-                                : null,
+                            onOpen: () => _openHub(next),
                             packingProgress: _packingSummaryId == next.id
                                 ? _packingSummary
                                 : null,
@@ -796,27 +801,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       trips: trips,
                       today: _today,
                       onAdd: () => _edit(),
-                      onOpen: (trip) => _edit(trip),
-                      onItinerary: widget.trips is ItineraryStore
-                          ? _openItinerary
-                          : null,
-                      onFinance: widget.trips is FinanceStore
-                          ? _openFinance
-                          : null,
-                      onReservations: widget.trips is ReservationStore
-                          ? _openReservations
-                          : null,
-                      onPacking: widget.trips is PackingStore
-                          ? _openPacking
-                          : null,
-                      onPlaces: widget.trips is PlaceStore ? _openPlaces : null,
-                      onTravel: widget.trips is TravelModeStore
-                          ? _openTravel
-                          : null,
-                      onDiary: widget.trips is DiaryStore ? _openDiary : null,
-                      onShareTrip: widget.trips is CollaborationStore
-                          ? _openCollaboration
-                          : null,
+                      onOpen: _openHub,
                       onCollaboration: widget.trips is CollaborationStore
                           ? () => _openCollaboration()
                           : null,
@@ -956,45 +941,67 @@ class _Settings extends StatelessWidget {
     return _Page(
       key: const PageStorageKey('settings'),
       children: [
-        Text('Aparência', style: Theme.of(context).textTheme.titleLarge),
-        for (final mode in Appearance.values)
-          _Choice(
-            label: switch (mode) {
-              Appearance.automatic => 'Automático',
-              Appearance.day => 'Diurno',
-              Appearance.night => 'Noturno',
-            },
-            selected: preferences.appearance == mode,
-            onPressed: saving
-                ? null
-                : () => onChange(preferences.copyWith(appearance: mode)),
-          ),
-        Text('Paleta', style: Theme.of(context).textTheme.titleLarge),
-        for (final value in MiauPalette.values)
-          _Choice(
-            label: value.label,
-            selected: palette == value,
-            onPressed: saving
-                ? null
-                : () => onChange(preferences.copyWith(palette: value.name)),
-          ),
-        const Divider(),
-        const UpdateSettings(),
-        const Divider(),
-        const CoverCloudSettings(),
-        const Divider(),
+        const Text('Personalize o aplicativo e gerencie seus dados.'),
+        ExpansionTile(
+          key: const PageStorageKey('settings-appearance'),
+          leading: const Icon(Icons.palette_outlined),
+          title: const Text('Aparência'),
+          subtitle: Text(palette.label),
+          childrenPadding: const EdgeInsets.all(12),
+          children: [
+            for (final mode in Appearance.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: MiauSpacing.buttonGap),
+                child: _Choice(
+                  label: switch (mode) {
+                    Appearance.automatic => 'Automático',
+                    Appearance.day => 'Diurno',
+                    Appearance.night => 'Noturno',
+                  },
+                  selected: preferences.appearance == mode,
+                  onPressed: saving ? null : () => onChange(preferences.copyWith(appearance: mode)),
+                ),
+              ),
+            const Text('Paleta'),
+            for (final value in MiauPalette.values)
+              Padding(
+                padding: const EdgeInsets.only(top: MiauSpacing.buttonGap),
+                child: _Choice(
+                  label: value.label,
+                  selected: palette == value,
+                  onPressed: saving ? null : () => onChange(preferences.copyWith(palette: value.name)),
+                ),
+              ),
+          ],
+        ),
+        ExpansionTile(
+          key: const PageStorageKey('settings-account'),
+          leading: const Icon(Icons.person_outline),
+          title: const Text('Conta e dados na nuvem'),
+          childrenPadding: const EdgeInsets.all(12),
+          children: const [CoverCloudSettings()],
+        ),
         if (onBackup != null)
-          OutlinedButton(
-            onPressed: onBackup,
-            child: const Text('Backup e restauração'),
-          ),
+          ListTile(leading: const Icon(Icons.storage_outlined), title: const Text('Backup e restauração'), trailing: const Icon(Icons.chevron_right), onTap: onBackup),
         if (onIntegrations != null)
-          OutlinedButton(
-            onPressed: onIntegrations,
-            child: const Text('Integrações'),
-          ),
-        const Text('Dados pessoais neste aparelho · Conta opcional'),
-        const Text('Desenvolvido por: Clara Cavalcante'),
+          ListTile(leading: const Icon(Icons.extension_outlined), title: const Text('Integrações'), trailing: const Icon(Icons.chevron_right), onTap: onIntegrations),
+        ExpansionTile(
+          key: const PageStorageKey('settings-updates'),
+          leading: const Icon(Icons.system_update_outlined),
+          title: const Text('Atualizações'),
+          childrenPadding: const EdgeInsets.all(12),
+          children: const [UpdateSettings()],
+        ),
+        const ExpansionTile(
+          key: PageStorageKey('settings-about'),
+          leading: Icon(Icons.info_outline),
+          title: Text('Sobre'),
+          childrenPadding: EdgeInsets.all(12),
+          children: [
+            Text('Dados pessoais neste aparelho · Conta opcional'),
+            Text('Desenvolvido por: Clara Cavalcante'),
+          ],
+        ),
       ],
     );
   }
@@ -1047,7 +1054,7 @@ class _Footer extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final scaled = MediaQuery.textScalerOf(context).scale(12);
-            final columns = scaled > 16 || constraints.maxWidth < 380 ? 3 : 5;
+            final columns = scaled > 16 ? 3 : 5;
             final width = constraints.maxWidth / columns;
             return Wrap(
               alignment: WrapAlignment.center,
