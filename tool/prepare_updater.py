@@ -21,6 +21,7 @@ permissions += '    <uses-permission android:name="android.permission.USE_BIOMET
 permissions += '    <uses-permission android:name="android.permission.CAMERA" />\n'
 permissions += '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
 permissions += '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
+permissions += '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n'
 permissions += '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n'
 permissions += '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
 permissions += '    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n'
@@ -34,6 +35,9 @@ provider = """
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
         <activity android:name=".PlacesMapActivity" android:exported="false" />
@@ -132,6 +136,10 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+    override fun onResume() {
+        super.onResume()
+        travel?.resume()
     }
     override fun onStop() {
         vault?.onStop()

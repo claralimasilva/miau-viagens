@@ -25,12 +25,15 @@ public final class TravelBridge {
     private MethodChannel.Result pending;
     private Map<String,Object> tap;
     private final MethodChannel channel;
+    private String permissionState;
+    private boolean restorePending=true;
 
     public TravelBridge(Activity activity,BinaryMessenger messenger){
         this.activity=activity;
         TravelReminder.channels(activity);
         channel=new MethodChannel(messenger,"br.com.miau.viagens/travel");
         capture(activity.getIntent());
+        resume();
         channel.setMethodCallHandler((call,result)->{
             try{
                 switch(call.method){
@@ -47,6 +50,27 @@ public final class TravelBridge {
                         result.success(minute==null?null:resolve(call.argument("day"),minute.intValue(),call.argument("zone")));break;
                     }
                     case "allowed":result.success(TravelReminder.allowed(activity));break;
+                    case "precision":result.success(precision());break;
+                    case "setPrecise":
+                        if(!(call.arguments instanceof Boolean)){result.error("travel","Escolha inválida",null);break;}
+                        var updated=TravelReminder.setPrecise(activity,(Boolean)call.arguments);
+                        restorePending=Boolean.TRUE.equals(updated.get("recoveryPending"));
+                        permissionState=TravelReminder.permissionState(activity);
+                        result.success(updated);
+                        break;
+                    case "exactSettings":
+                        if(Build.VERSION.SDK_INT<31||TravelReminder.exactAvailable(activity)||!TravelReminder.preciseRequested(activity)){result.success(false);break;}
+                        // Only a direct user tap from the settings screen opens
+                        // the OS "Alarms & reminders" special-access screen.
+                        try{
+                            activity.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                Uri.parse("package:"+activity.getPackageName())));
+                            result.success(true);
+                        }catch(RuntimeException unavailable){result.success(false);}
+                        break;
+                    case "reconcile":
+                        restorePending=true;resume();
+                        result.success(precision());break;
                     case "permission":
                         if(Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED){
                             if(pending!=null){result.success(false);break;}
@@ -86,7 +110,20 @@ public final class TravelBridge {
     public boolean permissionResult(int request){
         if(request!=PERMISSION)return false;
         if(pending!=null){pending.success(TravelReminder.allowed(activity));pending=null;}
+        resume();
         return true;
+    }
+    private Map<String,Object> precision(){
+        var result=TravelReminder.precision(activity);
+        result.put("recoveryPending",restorePending);
+        return result;
+    }
+    public void resume(){
+        String now=TravelReminder.permissionState(activity);
+        if(restorePending||!now.equals(permissionState)){
+            restorePending=!TravelReminder.restore(activity);
+            permissionState=now;
+        }
     }
     public void destroy(){if(pending!=null){pending.success(false);pending=null;}}
     static TimeZone zone(String value){

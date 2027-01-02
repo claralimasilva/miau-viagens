@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'itinerary.dart';
+import 'linked_reminders.dart';
+import 'travel_bridge.dart';
+import 'travel_mode.dart';
 import 'places.dart';
 import 'places_page.dart';
 import 'trips.dart';
@@ -511,7 +514,26 @@ class _ActivityEditorState extends State<ActivityEditor> {
       _error = null;
     });
     try {
-      await widget.store.saveActivity(activity);
+      final coordinator = linkedReminderCoordinator(
+        widget.store,
+        const TravelBridge(),
+      );
+      final old = widget.initial;
+      if (coordinator != null &&
+          old?.id != null &&
+          (old!.day != activity.day ||
+              old.minute != activity.minute ||
+              old.zone.trim() != activity.zone.trim())) {
+        await coordinator.change(
+          activity.tripId,
+          (link) =>
+              link.category == ReminderCategory.itinerary &&
+              link.sourceId == old.id.toString(),
+          () => widget.store.saveActivity(activity),
+        );
+      } else {
+        await widget.store.saveActivity(activity);
+      }
       if (mounted) _finish(true);
     } catch (_) {
       if (mounted) {
@@ -533,7 +555,23 @@ class _ActivityEditorState extends State<ActivityEditor> {
     if (!accepted || !mounted) return;
     setState(() => _busy = true);
     try {
-      await widget.store.deleteActivity(widget.trip.id!, widget.initial!.id!);
+      final id = widget.initial!.id!;
+      final tripId = widget.trip.id!;
+      final coordinator = linkedReminderCoordinator(
+        widget.store,
+        const TravelBridge(),
+      );
+      if (coordinator != null) {
+        await coordinator.change(
+          tripId,
+          (link) =>
+              link.category == ReminderCategory.itinerary &&
+              link.sourceId == id.toString(),
+          () => widget.store.deleteActivity(tripId, id),
+        );
+      } else {
+        await widget.store.deleteActivity(tripId, id);
+      }
       if (mounted) _finish(true);
     } catch (_) {
       if (mounted) {

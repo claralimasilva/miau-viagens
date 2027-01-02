@@ -368,8 +368,10 @@ void main() {
     // Reconstruct the v6 schema exactly before reopening through the migration.
     await db.customStatement('DROP TABLE packing_volumes');
     // This fixture starts with the current onCreate and then reconstructs
-    // v6. v8 tables did not exist in a genuine v6 database.
+    // v6. The later v8–v10 tables did not exist in a genuine v6 database.
     for (final table in [
+      'linked_reminders',
+      'travel_data',
       'activity_pins',
       'trip_places',
       'place_search_cache',
