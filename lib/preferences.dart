@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import 'package:drift/drift.dart';
 
+import 'backup.dart';
 import 'collaboration.dart';
 import 'collaboration_cache.dart';
 import 'collaboration_link.dart';
@@ -77,7 +78,8 @@ class LocalDatabase extends GeneratedDatabase
         CollaborationStore,
         CollaborationCacheStore,
         CollaborationCasStore,
-        SharedLinkStore {
+        SharedLinkStore,
+        BackupStore {
   LocalDatabase(
     super.executor, {
     this.coverDirectory,
@@ -93,7 +95,7 @@ class LocalDatabase extends GeneratedDatabase
   final CollaborationCipher collaborationCipher;
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -126,9 +128,10 @@ class LocalDatabase extends GeneratedDatabase
       await _createDiary();
       await _createCollaboration();
       await _createCollaborationLinks();
+      await _createBackupReceipts();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 14) {
+      if (from < 1 || from >= to || to != 15) {
         throw StateError('Migração não suportada: $from → $to');
       }
       // Clear remnants of legacy plaintext pages during the transactional rewrite.
@@ -155,10 +158,11 @@ class LocalDatabase extends GeneratedDatabase
         }
         if (from < 13) {
           await _createCollaboration();
-        } else {
+        } else if (from == 13) {
           await _migrateCollaborationV13();
         }
-        await _createCollaborationLinks();
+        if (from < 14) await _createCollaborationLinks();
+        await _createBackupReceipts();
       });
     },
   );
@@ -2838,5 +2842,95 @@ class LocalDatabase extends GeneratedDatabase
       'DELETE FROM collaboration_links WHERE account=? AND group_id=?',
       [account, group],
     );
+  }
+
+  Future<void> _createBackupReceipts()=>customStatement('''
+    CREATE TABLE IF NOT EXISTS backup_receipts (
+      digest TEXT PRIMARY KEY CHECK(length(digest)=64),
+      imported_at INTEGER NOT NULL
+    )
+  ''');
+
+  @override
+  Future<TravelBackup> prepareBackup(BackupSelection selection) async {
+    final ids=selection.tripIds.toSet();
+    if(ids.isEmpty||ids.length>backupTripLimit||ids.length!=selection.tripIds.length)throw ArgumentError('Seleção inválida');
+    return transaction(()async{
+      // Preflight before reading attachments into memory.
+      var coverTotal=0;
+      var recordTotal=ids.length;
+      final trips=<BackupTrip>[];
+      for(final id in ids){
+        final row=await customSelect('SELECT * FROM trips WHERE id=?',variables:[Variable<int>(id)]).getSingle();
+        final digest=row.readNullable<String>('cover_digest');
+        if(selection.covers&&digest!=null){
+          final size=await _coverFile(digest).length();
+          if(size<1||size>maxCoverBytes)throw const FormatException('Capa acima do limite individual');
+          coverTotal+=size;
+          if(coverTotal>backupCoverLimit)throw const FormatException('Capas somam mais de 10 MiB. Selecione menos viagens ou exclua as capas.');
+        }
+        for(final table in ['itinerary_activities',if(selection.finance)'finance_entries',if(selection.packing)...['packing_items','packing_volumes','packing_allowances']]){
+          final count=await customSelect('SELECT count(*) AS n FROM $table WHERE trip_id=?',variables:[Variable<int>(id)]).getSingle();
+          recordTotal+=count.read<int>('n');
+          if(recordTotal>backupRecordLimit)throw const FormatException('Muitos registros. Selecione menos viagens.');
+        }
+      }
+      for(final id in ids){
+        final row=await customSelect('SELECT * FROM trips WHERE id=?',variables:[Variable<int>(id)]).getSingle();
+        final trip=Trip(title:row.read<String>('title'),destination:row.read<String>('destination'),
+          country:row.read<String>('country'),kind:TripKind.values.byName(row.read<String>('kind')),
+          status:TripStatus.values.byName(row.read<String>('status')),start:row.readNullable<String>('start_date'),
+          end:row.readNullable<String>('end_date'),companions:List<String>.from(jsonDecode(row.read<String>('companions')) as List),
+          coverStyle:CoverStyle.values.byName(row.read<String>('cover_style')),
+          cover:selection.covers?await _readCover(row.readNullable<String>('cover_digest')):null);
+        trips.add(BackupTrip(trip,await listActivities(id),
+          selection.finance?[for(final e in await listFinance(id))Map<String,dynamic>.from(e.toJson())]:[],
+          selection.packing?await listAllowances(id):[],selection.packing?await listPacking(id):[]));
+      }
+      final backup=TravelBackup(trips);
+      // Exact encoded size including Base64 and JSON overhead before asking for a password.
+      backup.encode();
+      return backup;
+    });
+  }
+
+  @override
+  Future<int> restoreBackup(TravelBackup backup) async {
+    // Round-trip parse verifies every record, including untrusted import content.
+    final checked=TravelBackup.decode(backup.encode());
+    final digest=checked.digest;
+    final createdCovers=<String>{};
+    try{
+      return await transaction(()async{
+        final previous=await customSelect('SELECT digest FROM backup_receipts WHERE digest=?',variables:[Variable<String>(digest)]).getSingleOrNull();
+        if(previous!=null)return 0;
+        for(final entry in checked.trips){
+          final t=entry.trip;
+          final coverDigest=await _saveCover(t.cover);
+          if(coverDigest!=null)createdCovers.add(coverDigest);
+          // Insert rather than call saveTrip: do not clear the user's unsaved new-trip draft.
+          await customStatement('INSERT INTO trips(title,destination,country,kind,status,start_date,end_date,companions,cover_style,cover_digest) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [t.title.trim(),t.destination.trim(),t.country.trim(),t.kind.name,t.status.name,t.start,t.end,jsonEncode(t.companions),t.coverStyle.name,coverDigest]);
+          final row=await customSelect('SELECT last_insert_rowid() AS id').getSingle();
+          final id=row.read<int>('id');
+          for(final a in entry.activities){
+            await saveActivity(ItineraryActivity(tripId:id,day:a.day,title:a.title,kind:a.kind,minute:a.minute,duration:a.duration,place:a.place,notes:a.notes,zone:a.zone));
+          }
+          for(final raw in entry.finance){
+            final e=FinanceEntry.fromJson(1,id,raw);
+            await saveFinance(FinanceEntry(tripId:id,kind:e.kind,currency:e.currency,title:e.title,amount:e.amount,
+              category:e.category,actual:e.actual,date:e.date,installments:e.installments,paid:e.paid,payer:e.payer,
+              weights:e.weights,recipient:e.recipient,saved:e.saved,payments:e.payments,quote:e.quote,importKey:e.importKey));
+          }
+          for(final allowance in entry.allowances){await saveAllowance(id,allowance);}
+          for(final item in entry.packing){await savePacking(id,item,editing:false);}
+        }
+        await customStatement('INSERT INTO backup_receipts(digest,imported_at) VALUES(?,?)',[digest,DateTime.now().millisecondsSinceEpoch]);
+        return checked.trips.length;
+      });
+    }catch(_){
+      for(final cover in createdCovers){await _cleanCover(cover);}
+      rethrow;
+    }
   }
 }
