@@ -200,7 +200,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     unawaited(_syncCalendar());
     if (widget.trips is TravelModeStore) {
       _travelBridge.onTap(() => unawaited(_consumeTravelTap()));
-      if (widget.trips is PassportStore) _passportWidget.onTap(() => unawaited(_consumeTravelTap()));
+      if (widget.trips is PassportStore) {
+        _passportWidget.onTap(() => unawaited(_consumeTravelTap()));
+      }
     }
   }
 
@@ -502,8 +504,11 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     try {
       if (widget.trips is PassportStore) {
         try {
-          _pendingPassportTap = _pendingPassportTap || await _passportWidget.takeTap();
-        } catch (_) { /* Android bridge may not be available. */ }
+          _pendingPassportTap =
+              _pendingPassportTap || await _passportWidget.takeTap();
+        } catch (_) {
+          /* Android bridge may not be available. */
+        }
         if (!mounted || _editorOpen) return;
         if (_pendingPassportTap) {
           _pendingPassportTap = false;
@@ -648,7 +653,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     _editorOpen = true;
     try {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => PassportPage(store: store, trips: _trips!)),
+        MaterialPageRoute(
+          builder: (_) => PassportPage(store: store, trips: _trips!),
+        ),
       );
     } finally {
       _editorOpen = false;
@@ -766,7 +773,10 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                           child: const Text('Minhas viagens'),
                         ),
                         if (widget.trips is PassportStore)
-                          OutlinedButton(onPressed: _openPassport, child: const Text('Meu passaporte')),
+                          OutlinedButton(
+                            onPressed: _openPassport,
+                            child: const Text('Meu passaporte'),
+                          ),
                       ],
                     ),
                   if (trips == null)

@@ -28,6 +28,7 @@ flutter:
   assets:
     - assets/nana_viajante.svg
     - assets/places/
+    - assets/passport/
   fonts:
     - family: PhosphorRegularViagens
       fonts:

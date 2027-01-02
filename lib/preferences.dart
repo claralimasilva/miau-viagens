@@ -559,7 +559,9 @@ class LocalDatabase extends GeneratedDatabase
       await customStatement('DELETE FROM collaboration_links WHERE trip_id=?', [
         id,
       ]);
-      await customStatement('DELETE FROM passport_visits WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM passport_visits WHERE trip_id=?', [
+        id,
+      ]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -2912,6 +2914,7 @@ class LocalDatabase extends GeneratedDatabase
         }
         for (final table in [
           'itinerary_activities',
+          if (selection.passport) 'passport_visits',
           if (selection.finance) 'finance_entries',
           if (selection.packing) ...[
             'packing_items',
@@ -2952,6 +2955,27 @@ class LocalDatabase extends GeneratedDatabase
               ? await _readCover(row.readNullable<String>('cover_digest'))
               : null,
         );
+        final stamps = <BackupPassportVisit>[];
+        if (selection.passport) {
+          final rows = await customSelect(
+            'SELECT id,trip_id,day,unique_key,payload FROM passport_visits WHERE trip_id=? ORDER BY day,id',
+            variables: [Variable<int>(id)],
+          ).get();
+          for (final stampRow in rows) {
+            final stamp = PassportVisit.fromJson(
+              backupMap(jsonDecode(stampRow.read<String>('payload'))),
+            );
+            if (stamp.tripId != id ||
+                stampRow.read<int>('trip_id') != id ||
+                stamp.id != stampRow.read<String>('id') ||
+                stamp.day != stampRow.read<String>('day') ||
+                stamp.uniqueKey != stampRow.read<String>('unique_key') ||
+                stamp.validate(DateTime.now()) != null) {
+              throw const FormatException('Carimbo armazenado inválido');
+            }
+            stamps.add(BackupPassportVisit.fromVisit(stamp));
+          }
+        }
         trips.add(
           BackupTrip(
             trip,
@@ -2964,6 +2988,7 @@ class LocalDatabase extends GeneratedDatabase
                 : [],
             selection.packing ? await listAllowances(id) : [],
             selection.packing ? await listPacking(id) : [],
+            passport: stamps,
           ),
         );
       }
@@ -3055,6 +3080,14 @@ class LocalDatabase extends GeneratedDatabase
           for (final item in entry.packing) {
             await savePacking(id, item, editing: false);
           }
+          for (final stamp in entry.passport) {
+            // Always allocate a fresh local identity and bind the copied trip.
+            // Insert-only: no existing carimbo is modified or overwritten.
+            await savePassportVisit(
+              stamp.toVisit(id, placeId()),
+              editing: false,
+            );
+          }
         }
         await customStatement(
           'INSERT INTO backup_receipts(digest,imported_at) VALUES(?,?)',
@@ -3086,35 +3119,59 @@ class LocalDatabase extends GeneratedDatabase
       'SELECT p.payload FROM passport_visits p JOIN trips t ON t.id=p.trip_id ORDER BY p.day DESC,p.id',
     ).get();
     return [
-      for(final row in rows)
-        PassportVisit.fromJson(Map<String,dynamic>.from(jsonDecode(row.read<String>('payload')) as Map)),
+      for (final row in rows)
+        PassportVisit.fromJson(
+          Map<String, dynamic>.from(
+            jsonDecode(row.read<String>('payload')) as Map,
+          ),
+        ),
     ];
   }
 
   @override
-  Future<void> savePassportVisit(PassportVisit visit, {required bool editing}) async {
-    final error=visit.validate(DateTime.now());
-    if(error!=null)throw ArgumentError(error);
-    await transaction(()async{
+  Future<void> savePassportVisit(
+    PassportVisit visit, {
+    required bool editing,
+  }) async {
+    final error = visit.validate(DateTime.now());
+    if (error != null) throw ArgumentError(error);
+    await transaction(() async {
       await _requirePackingTrip(visit.tripId);
-      final duplicate=await customSelect('SELECT id FROM passport_visits WHERE unique_key=? AND id<>?',
-        variables:[Variable<String>(visit.uniqueKey),Variable<String>(visit.id)]).getSingleOrNull();
-      if(duplicate!=null)throw StateError('Esta cidade já tem um carimbo nesta data e viagem.');
-      final payload=jsonEncode(visit.toJson());
-      if(editing){
-        final changed=await customUpdate('UPDATE passport_visits SET trip_id=?,day=?,unique_key=?,payload=? WHERE id=?',
-          variables:[Variable<int>(visit.tripId),Variable<String>(visit.day),Variable<String>(visit.uniqueKey),Variable<String>(payload),Variable<String>(visit.id)],
-          updates:const {});
-        if(changed!=1)throw StateError('Carimbo não encontrado');
-      }else{
-        await customStatement('INSERT INTO passport_visits(id,trip_id,day,unique_key,payload) VALUES(?,?,?,?,?)',
-          [visit.id,visit.tripId,visit.day,visit.uniqueKey,payload]);
+      final duplicate = await customSelect(
+        'SELECT id FROM passport_visits WHERE unique_key=? AND id<>?',
+        variables: [
+          Variable<String>(visit.uniqueKey),
+          Variable<String>(visit.id),
+        ],
+      ).getSingleOrNull();
+      if (duplicate != null) {
+        throw StateError('Esta cidade já tem um carimbo nesta data e viagem.');
+      }
+      final payload = jsonEncode(visit.toJson());
+      if (editing) {
+        final changed = await customUpdate(
+          'UPDATE passport_visits SET trip_id=?,day=?,unique_key=?,payload=? WHERE id=?',
+          variables: [
+            Variable<int>(visit.tripId),
+            Variable<String>(visit.day),
+            Variable<String>(visit.uniqueKey),
+            Variable<String>(payload),
+            Variable<String>(visit.id),
+          ],
+          updates: const {},
+        );
+        if (changed != 1) throw StateError('Carimbo não encontrado');
+      } else {
+        await customStatement(
+          'INSERT INTO passport_visits(id,trip_id,day,unique_key,payload) VALUES(?,?,?,?,?)',
+          [visit.id, visit.tripId, visit.day, visit.uniqueKey, payload],
+        );
       }
     });
   }
 
   @override
   Future<void> deletePassportVisit(String id) async {
-    await customStatement('DELETE FROM passport_visits WHERE id=?',[id]);
+    await customStatement('DELETE FROM passport_visits WHERE id=?', [id]);
   }
 }

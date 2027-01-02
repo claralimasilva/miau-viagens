@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'finance.dart';
 import 'itinerary.dart';
 import 'packing.dart';
+import 'passport.dart';
+import 'places.dart';
 import 'trips.dart';
 
 const backupPlainLimit = 16 * 1024 * 1024;
@@ -25,9 +27,95 @@ class BackupSelection {
     this.covers = true,
     this.finance = false,
     this.packing = true,
+    this.passport = false,
   });
   final List<int> tripIds;
-  final bool covers, finance, packing;
+  final bool covers, finance, packing, passport;
+}
+
+/// Portable stamp: the enclosing BackupTrip is its only trip association.
+/// Neither local primary keys nor external/shared identifiers are exported.
+class BackupPassportVisit {
+  const BackupPassportVisit({
+    required this.day,
+    required this.country,
+    required this.city,
+    this.region = '',
+    this.point,
+  });
+
+  factory BackupPassportVisit.fromVisit(PassportVisit visit) =>
+      BackupPassportVisit(
+        day: visit.day,
+        country: visit.country,
+        city: visit.city,
+        region: visit.region,
+        point: visit.point,
+      );
+
+  factory BackupPassportVisit.fromJson(Map<String, dynamic> json) {
+    // Fail closed on identities: this format never accepts an external trip
+    // reference. A stamp cannot be redirected to an existing local trip.
+    if (json.keys.any(
+      (key) =>
+          !const ['day', 'country', 'city', 'region', 'point'].contains(key),
+    )) {
+      throw const FormatException('Formato de carimbo inválido');
+    }
+    final rawPoint = json['point'];
+    if (rawPoint != null) {
+      final point = backupMap(rawPoint);
+      if (point.keys.length != 2 ||
+          !point.containsKey('lat') ||
+          !point.containsKey('lon')) {
+        throw const FormatException('Coordenadas de carimbo inválidas');
+      }
+    }
+    return BackupPassportVisit(
+      day: json['day'] as String,
+      country: json['country'] as String,
+      city: json['city'] as String,
+      region: json['region'] as String,
+      point: rawPoint == null
+          ? null
+          : Coordinates.fromJson(backupMap(rawPoint)),
+    );
+  }
+
+  final String day, country, city, region;
+  final Coordinates? point;
+
+  PassportVisit toVisit(int tripId, String id) => PassportVisit(
+    id: id,
+    tripId: tripId,
+    day: day,
+    country: country.trim(),
+    city: city.trim(),
+    region: region.trim(),
+    point: point,
+  );
+
+  // Use the same validation and normalization as actual passport storage.
+  PassportVisit get _validationVisit =>
+      toVisit(1, '00000000000000000000000000000000');
+  String get uniqueKey => _validationVisit.uniqueKey;
+  void validate(DateTime today) {
+    // Preserve the model's field lengths even before trimming.
+    if (country.length > 100 ||
+        city.length > 160 ||
+        region.length > 100 ||
+        _validationVisit.validate(today) != null) {
+      throw const FormatException('Carimbo inválido');
+    }
+  }
+
+  Map<String, Object?> toJson() => {
+    'day': day,
+    'country': country.trim(),
+    'city': city.trim(),
+    'region': region.trim(),
+    'point': point?.toJson(),
+  };
 }
 
 class BackupTrip {
@@ -36,13 +124,15 @@ class BackupTrip {
     this.activities,
     this.finance,
     this.allowances,
-    this.packing,
-  );
+    this.packing, {
+    this.passport = const [],
+  });
   final Trip trip;
   final List<ItineraryActivity> activities;
   final List<Map<String, dynamic>> finance;
   final List<BagAllowance> allowances;
   final List<PackingItem> packing;
+  final List<BackupPassportVisit> passport;
 
   Map<String, Object?> toJson() => {
     'trip': {
@@ -83,9 +173,19 @@ class BackupTrip {
         },
     ],
     'packing': packing.map((p) => p.toJson()).toList(),
+    // Preserve the exact v1 representation/receipt when no stamps are present.
+    if (passport.isNotEmpty)
+      'passport':
+          (passport.toList()
+                ..sort((a, b) => a.uniqueKey.compareTo(b.uniqueKey)))
+              .map((v) => v.toJson())
+              .toList(),
   };
 
-  factory BackupTrip.fromJson(Map<String, dynamic> data) {
+  factory BackupTrip.fromJson(
+    Map<String, dynamic> data, {
+    bool allowPassport = false,
+  }) {
     final t = backupMap(data['trip']);
     final cover = t['cover'] as String?;
     if (cover != null && cover.length > ((maxCoverBytes + 2) ~/ 3) * 4) {
@@ -141,6 +241,21 @@ class BackupTrip {
     final packing = backupRows(data['packing'])
         .map(PackingItem.fromJson)
         .toList();
+    final List<BackupPassportVisit> passport;
+    if (data.containsKey('passport')) {
+      if (!allowPassport) {
+        throw const FormatException('Carimbos exigem backup versão 2');
+      }
+      final raw = data['passport'];
+      if (raw is! List || raw.length > backupRecordLimit) {
+        throw const FormatException('Limite de carimbos');
+      }
+      passport = raw
+          .map((v) => BackupPassportVisit.fromJson(backupMap(v)))
+          .toList();
+    } else {
+      passport = const [];
+    }
     if (trip.validate() != null ||
         activities.any((a) => a.validate() != null) ||
         finance.any((x) => FinanceEntry.fromJson(1, 1, x).validate() != null) ||
@@ -148,7 +263,14 @@ class BackupTrip {
         packing.any((p) => p.validate() != null)) {
       throw const FormatException('Registro inválido');
     }
-    return BackupTrip(trip, activities, finance, allowances, packing);
+    return BackupTrip(
+      trip,
+      activities,
+      finance,
+      allowances,
+      packing,
+      passport: passport,
+    );
   }
 }
 
@@ -157,6 +279,7 @@ class TravelBackup {
   final List<BackupTrip> trips;
   int get coverBytes =>
       trips.fold(0, (sum, t) => sum + (t.trip.cover?.length ?? 0));
+  int get passportCount => trips.fold(0, (sum, t) => sum + t.passport.length);
   int get records => trips.fold(
     trips.length,
     (sum, t) =>
@@ -164,7 +287,8 @@ class TravelBackup {
         t.activities.length +
         t.finance.length +
         t.allowances.length +
-        t.packing.length,
+        t.packing.length +
+        t.passport.length,
   );
   void validate() {
     if (trips.isEmpty ||
@@ -172,6 +296,16 @@ class TravelBackup {
         records > backupRecordLimit ||
         coverBytes > backupCoverLimit) {
       throw const FormatException('Limite acumulado do backup excedido');
+    }
+    final today = DateTime.now();
+    for (final trip in trips) {
+      final keys = <String>{};
+      for (final stamp in trip.passport) {
+        stamp.validate(today);
+        if (!keys.add(stamp.uniqueKey)) {
+          throw const FormatException('Carimbos duplicados na mesma viagem');
+        }
+      }
     }
   }
 
@@ -181,7 +315,8 @@ class TravelBackup {
       utf8.encode(
         jsonEncode({
           'format': 'miau-viagens-portable',
-          'version': 1,
+          // Older readers must refuse rather than silently discard stamps.
+          'version': passportCount > 0 ? 2 : 1,
           'trips': trips.map((t) => t.toJson()).toList(),
         }),
       ),
@@ -199,7 +334,9 @@ class TravelBackup {
       throw const FormatException('Tamanho inválido');
     }
     final value = backupMap(jsonDecode(utf8.decode(bytes)));
-    if (value['format'] != 'miau-viagens-portable' || value['version'] != 1) {
+    final version = value['version'];
+    if (value['format'] != 'miau-viagens-portable' ||
+        (version != 1 && version != 2)) {
       throw const FormatException('Formato não suportado');
     }
     final raw = value['trips'] as List;
@@ -207,9 +344,17 @@ class TravelBackup {
       throw const FormatException('Limite de viagens');
     }
     final result = TravelBackup(
-      raw.map((t) => BackupTrip.fromJson(backupMap(t))).toList(),
+      raw
+          .map(
+            (t) =>
+                BackupTrip.fromJson(backupMap(t), allowPassport: version == 2),
+          )
+          .toList(),
     );
     result.validate();
+    if (version == 2 && result.passportCount == 0) {
+      throw const FormatException('Backup versão 2 sem carimbos');
+    }
     return result;
   }
   String get digest => sha256.convert(encode()).toString();
