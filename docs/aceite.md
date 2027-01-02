@@ -39,3 +39,6 @@ Cada item requer teste ou evidência identificada no PR, dependência técnica/a
 
 ## Refinamento UI/UX
 Ver [matriz de mudanças e validação](ui-ux-refinement.md). Aguardando CI e QA físico; sem alteração de esquema ou produção.
+
+## Automação e armazenamento
+Ver [automacao-viagens.md](automacao-viagens.md). PR de automação após 0.13.65; CI e QA físico pendentes.

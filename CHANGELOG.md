@@ -1,4 +1,8 @@
 # Histórico
+## 0.13.2 — Automação e armazenamento (proposto)
+- Sugestões offline de cidades enquanto digita, pré-preenchimento por evento da Google Agenda e localização aproximada sob demanda.
+- Arte oficial na tela inicial; diagnóstico de arquivos internos, fotos, documentos e cache, sem apagar dados automaticamente.
+
 ## 0.13.1 — Refinamento UI/UX (proposto)
 - Central individual, cartões compactos, ajustes agrupados, galeria e redução de controles repetidos.
 

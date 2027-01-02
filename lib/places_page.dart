@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'miau_glyph.dart';
+import 'automation_page.dart';
 
 import 'itinerary.dart';
 import 'offline_cities.dart';
@@ -673,6 +674,7 @@ class _SearchPageState extends State<_SearchPage> {
             }),
             onSubmitted: (_) => _search(),
           ),
+          CitySuggestions(controller: _query, enabled: !_busy, onSelected: (match) => Navigator.of(context).pop(match)),
           FilledButton(
             onPressed: _busy ? null : () => _search(),
             child: const Text('Buscar'),
@@ -1031,6 +1033,7 @@ class _OriginPage extends StatefulWidget {
 }
 
 class _OriginPageState extends State<_OriginPage> {
+  bool _locating = false;
   final _lat = TextEditingController();
   final _lon = TextEditingController();
   String? _error;
@@ -1041,7 +1044,22 @@ class _OriginPageState extends State<_OriginPage> {
     super.dispose();
   }
 
+  Future<void> _locate() async {
+    if (_locating) return;
+    setState(() { _locating = true; _error = null; });
+    try {
+      final suggestion = await chooseLocationSuggestion(context);
+      if (!mounted || suggestion == null) return;
+      Navigator.of(context).pop((point: suggestion.point, label: 'localização aproximada'));
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Localização indisponível. Escolha um lugar salvo ou digite coordenadas.');
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
   void _save() {
+    if (_locating) return;
     final point = Coordinates.parse(_lat.text, _lon.text);
     if (point == null) {
       setState(() => _error = 'Coordenadas inválidas.');
@@ -1058,18 +1076,21 @@ class _OriginPageState extends State<_OriginPage> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Escolha um lugar salvo ou informe coordenadas. Não acessamos sua localização atual.',
+            'Escolha um lugar salvo, informe coordenadas ou use a localização aproximada uma única vez.',
           ),
+          OutlinedButton.icon(onPressed: _locating ? null : _locate, icon: const MiauGlyph('map-pin'), label: const Text('Usar minha localização')),
+          if (_locating) const LinearProgressIndicator(),
           for (final place in widget.places.where((p) => p.point != null))
             ListTile(
               title: Text(place.name),
               subtitle: Text(place.point!.display),
-              onTap: () =>
+              onTap: _locating ? null : () =>
                   Navigator.of(context)
                       .pop((point: place.point!, label: place.name)),
             ),
           TextField(
             controller: _lat,
+            enabled: !_locating,
             decoration: const InputDecoration(labelText: 'Latitude'),
             keyboardType: const TextInputType.numberWithOptions(
               decimal: true,
@@ -1079,6 +1100,7 @@ class _OriginPageState extends State<_OriginPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _lon,
+            enabled: !_locating,
             decoration: const InputDecoration(labelText: 'Longitude'),
             keyboardType: const TextInputType.numberWithOptions(
               decimal: true,
@@ -1087,7 +1109,7 @@ class _OriginPageState extends State<_OriginPage> {
           ),
           if (_error != null) Text(_error!),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _save, child: const Text('Usar coordenadas')),
+          FilledButton(onPressed: _locating ? null : _save, child: const Text('Usar coordenadas')),
         ],
       ),
     ),

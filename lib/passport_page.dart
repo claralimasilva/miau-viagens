@@ -2,6 +2,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
 import 'itinerary.dart' show civilIso;
+import 'automation_page.dart';
 import 'passport.dart';
 import 'passport_territory_page.dart';
 import 'place_bridge.dart';
@@ -252,7 +253,7 @@ class _PassportPageState extends State<PassportPage> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const Text(
-              'Registre cidades em que você realmente esteve. Nenhuma visita é inferida do GPS, roteiro ou status da viagem.',
+              'Registre cidades em que você realmente esteve. Nenhum carimbo é criado automaticamente. Revise as sugestões e confirme cada visita.',
             ),
             FilledButton(
               onPressed: _busy || widget.trips.isEmpty || visits == null
@@ -495,6 +496,30 @@ class _VisitEditorState extends State<_VisitEditor> {
     });
   }
 
+  Future<void> _suggestLocation() async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final suggestion = await chooseLocationSuggestion(context);
+      if (!mounted || suggestion == null) return;
+      setState(() {
+        if (suggestion.city.isNotEmpty) _city.text = suggestion.city;
+        if (suggestion.country.isNotEmpty) _country.text = suggestion.country;
+        if (suggestion.region.isNotEmpty) _region.text = suggestion.region;
+        _lat.text = suggestion.point.latitude.toString();
+        _lon.text = suggestion.point.longitude.toString();
+        _date.text = formatDate(civilIso(DateTime.now()));
+        _confirmed = false;
+        _dirty = true;
+        _error = 'Posição aproximada (cerca de ${(suggestion.accuracy / 1000).toStringAsFixed(1)} km). Confira cidade, país, data e viagem antes de confirmar.';
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Não foi possível obter uma posição. Preencha os campos manualmente.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _save() async {
     if (_busy || !_confirmed) return;
     final day = fromBrazilianDate(_date.text);
@@ -603,12 +628,16 @@ class _VisitEditorState extends State<_VisitEditor> {
                     }),
             ),
             const SizedBox(height: 12),
+            if (widget.initial == null) ...[
+              OutlinedButton(onPressed: _busy ? null : _suggestLocation, child: const Text('Sugerir visita pela localização')),
+              const SizedBox(height: 8),
+            ],
             _field(_country, 'País visitado', max: 100),
             _field(_region, 'Estado ou região (opcional)', max: 100),
             _field(_city, 'Cidade visitada', max: 160),
             _field(_date, 'Data da visita (dd/mm/aaaa)'),
             const Text(
-              'O mapa offline reconhece país e estado/região pelo nome. Coordenadas opcionais posicionam a cidade, sem usar sua localização atual.',
+              'O mapa offline reconhece país e estado/região pelo nome. Coordenadas opcionais posicionam a cidade. A sugestão pela localização precisa de sua confirmação.',
             ),
             _field(_lat, 'Latitude'),
             _field(_lon, 'Longitude'),

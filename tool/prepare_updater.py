@@ -116,6 +116,7 @@ class MainActivity : FlutterActivity() {
     private var statements: StatementPicker? = null
     private var vault: VaultBridge? = null
     private var places: PlacesBridge? = null
+    private var automation: AutomationBridge? = null
     private var travel: TravelBridge? = null
     private var calendarSync: CalendarSyncBridge? = null
     private var collaborationBackground: CollaborationBackgroundBridge? = null
@@ -149,6 +150,7 @@ class MainActivity : FlutterActivity() {
         statements = StatementPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         places = PlacesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        automation = AutomationBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         travel = TravelBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         calendarSync = CalendarSyncBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         collaborationCipher = CollaborationCipherBridge(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -174,9 +176,11 @@ class MainActivity : FlutterActivity() {
     }
     override fun onResume() {
         super.onResume()
+        automation?.onResume()
         travel?.resume()
     }
     override fun onStop() {
+        automation?.onStop()
         vault?.onStop()
         super.onStop()
     }
@@ -189,6 +193,7 @@ class MainActivity : FlutterActivity() {
         diaryPdf?.destroy()
         travel?.destroy()
         calendarSync?.destroy()
+        automation?.destroy()
         places?.destroy()
         vault?.destroy()
         super.onDestroy()
@@ -196,6 +201,7 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (collaborationBackground?.permissionResult(requestCode) == true) return
         if (calendarSync?.permissionResult(requestCode) == true) return
+        if (automation?.permissionResult(requestCode) == true) return
         if (travel?.permissionResult(requestCode) == true) return
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
@@ -216,6 +222,7 @@ class MainActivity : FlutterActivity() {
 java_dir = main / "java/br/com/miau/viagens"
 java_dir.mkdir(parents=True, exist_ok=True)
 shutil.copy2(source / "ApkUpdater.java", java_dir / "ApkUpdater.java")
+shutil.copy2(root / "android-overlay/automation/AutomationBridge.java", java_dir / "AutomationBridge.java")
 shutil.copy2(root / "android-overlay/calendar/CalendarSyncBridge.java", java_dir / "CalendarSyncBridge.java")
 shutil.copy2(root / "android-overlay/covers/CoverPicker.java", java_dir / "CoverPicker.java")
 shutil.copy2(root / "android-overlay/finance/StatementPicker.java", java_dir / "StatementPicker.java")
