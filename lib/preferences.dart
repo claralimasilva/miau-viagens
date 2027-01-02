@@ -13,6 +13,7 @@ import 'packing_drafts.dart';
 import 'places.dart';
 import 'reservations.dart';
 import 'trips.dart';
+import 'travel_mode.dart';
 
 enum Appearance { automatic, day, night }
 
@@ -47,7 +48,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v8 adds saved places, trip pins and bounded geocoding cache.
+/// Schema v9 adds local travel-mode preferences and weather cache.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -60,12 +61,13 @@ class LocalDatabase extends GeneratedDatabase
         PackingStore,
         PackingVolumeStore,
         PackingDraftStore,
-        PlaceStore {
+        PlaceStore,
+        TravelModeStore {
   LocalDatabase(super.executor, {this.coverDirectory});
   final Directory? coverDirectory;
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -93,9 +95,10 @@ class LocalDatabase extends GeneratedDatabase
       await _createPacking();
       await _createPackingVolumes();
       await _createPlaces();
+      await _createTravelMode();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 8) {
+      if (from < 1 || from >= to || to != 9) {
         throw StateError('Migração não suportada: $from → $to');
       }
       await transaction(() async {
@@ -108,7 +111,8 @@ class LocalDatabase extends GeneratedDatabase
         if (from < 5) await _createVault();
         if (from < 6) await _createPacking();
         if (from < 7) await _createPackingVolumes();
-        await _createPlaces();
+        if (from < 8) await _createPlaces();
+        await _createTravelMode();
       });
     },
   );
@@ -477,6 +481,7 @@ class LocalDatabase extends GeneratedDatabase
       ]);
       await customStatement('DELETE FROM activity_pins WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trip_places WHERE trip_id=?', [id]);
+      await customStatement('DELETE FROM travel_data WHERE trip_id=?', [id]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -1528,4 +1533,33 @@ class LocalDatabase extends GeneratedDatabase
   @override
   Future<void> clearPlaceSearch() =>
       customStatement('DELETE FROM place_search_cache');
+
+  Future<void> _createTravelMode()=>customStatement('''
+    CREATE TABLE travel_data (
+      trip_id INTEGER NOT NULL,
+      key TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (trip_id,key)
+    )
+  ''');
+
+  @override
+  Future<Map<String,dynamic>?> loadTravelData(int tripId,String key) async {
+    final row=await customSelect('SELECT payload FROM travel_data WHERE trip_id=? AND key=?',
+      variables:[Variable<int>(tripId),Variable<String>(key)]).getSingleOrNull();
+    return row==null?null:Map<String,dynamic>.from(jsonDecode(row.read<String>('payload')) as Map);
+  }
+
+  @override
+  Future<void> saveTravelData(int tripId,String key,Map<String,Object?> value) async {
+    final payload=jsonEncode(value);
+    if(!const ['zone','weather','weather-attempt'].contains(key)||payload.length>65536) {
+      throw ArgumentError('Dados do modo viagem inválidos');
+    }
+    await transaction(() async {
+      await _requirePackingTrip(tripId);
+      await customStatement('INSERT INTO travel_data(trip_id,key,payload) VALUES(?,?,?) ON CONFLICT(trip_id,key) DO UPDATE SET payload=excluded.payload',
+        [tripId,key,payload]);
+    });
+  }
 }
