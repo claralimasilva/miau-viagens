@@ -6,6 +6,10 @@ import 'package:path/path.dart' as path;
 
 import 'package:drift/drift.dart';
 
+import 'collaboration.dart';
+import 'collaboration_cache.dart';
+import 'collaboration_link.dart';
+import 'collaboration_storage.dart';
 import 'diary.dart';
 import 'diary_cipher.dart';
 import 'diary_drafts.dart';
@@ -52,7 +56,7 @@ abstract interface class PreferenceStore {
   Future<void> save(Preferences value);
 }
 
-/// Schema v12 encrypts diary records, photos, thumbnails and recoverable drafts.
+/// Schema v14 protects account-scoped collaboration drafts and verified cache.
 class LocalDatabase extends GeneratedDatabase
     implements
         PreferenceStore,
@@ -69,21 +73,27 @@ class LocalDatabase extends GeneratedDatabase
         TravelModeStore,
         LinkedReminderStore,
         DiaryStore,
-        DiaryDraftStore {
+        DiaryDraftStore,
+        CollaborationStore,
+        CollaborationCacheStore,
+        CollaborationCasStore,
+        SharedLinkStore {
   LocalDatabase(
     super.executor, {
     this.coverDirectory,
     this.reminderResolver,
     this.reminderNow,
     this.diaryCipher = const AndroidDiaryCipher(),
+    this.collaborationCipher = const AndroidCollaborationCipher(),
   });
   final Directory? coverDirectory;
   final ReminderResolver? reminderResolver;
   final DateTime Function()? reminderNow;
   final DiaryCipher diaryCipher;
+  final CollaborationCipher collaborationCipher;
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 14;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -114,13 +124,17 @@ class LocalDatabase extends GeneratedDatabase
       await _createTravelMode();
       await _createLinkedReminders();
       await _createDiary();
+      await _createCollaboration();
+      await _createCollaborationLinks();
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || from >= to || to != 12) {
+      if (from < 1 || from >= to || to != 14) {
         throw StateError('Migração não suportada: $from → $to');
       }
       // Clear remnants of legacy plaintext pages during the transactional rewrite.
-      if (from == 11) await customStatement('PRAGMA secure_delete=ON');
+      if (from == 11 || from == 13) {
+        await customStatement('PRAGMA secure_delete=ON');
+      }
       await transaction(() async {
         if (from == 1) {
           await _createTrips();
@@ -136,9 +150,15 @@ class LocalDatabase extends GeneratedDatabase
         if (from < 10) await _createLinkedReminders();
         if (from < 11) {
           await _createDiary();
-        } else {
+        } else if (from == 11) {
           await _migrateDiaryV11();
         }
+        if (from < 13) {
+          await _createCollaboration();
+        } else {
+          await _migrateCollaborationV13();
+        }
+        await _createCollaborationLinks();
       });
     },
   );
@@ -526,6 +546,9 @@ class LocalDatabase extends GeneratedDatabase
         ]);
         await customStatement('DELETE FROM diary_drafts WHERE trip_id=?', [id]);
       }
+      await customStatement('DELETE FROM collaboration_links WHERE trip_id=?', [
+        id,
+      ]);
       await customStatement('DELETE FROM trips WHERE id=?', [id]);
     });
     await _cleanCover(oldCover);
@@ -2361,5 +2384,459 @@ class LocalDatabase extends GeneratedDatabase
         [tripId, draftKey],
       );
     });
+  }
+
+  Future<void> _createCollaboration() async {
+    await customStatement('''
+      CREATE TABLE collaboration_drafts (
+        account TEXT NOT NULL,
+        group_id TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        payload BLOB NOT NULL CHECK (length(payload) BETWEEN 30 AND ${collaborationRecordLimit + collaborationCipherOverhead}),
+        PRIMARY KEY(account,group_id)
+      )
+    ''');
+    await customStatement('''
+      CREATE TABLE collaboration_cache (
+        account TEXT NOT NULL,
+        group_id TEXT NOT NULL,
+        payload BLOB NOT NULL CHECK (length(payload) BETWEEN 30 AND ${collaborationRecordLimit + collaborationCipherOverhead}),
+        PRIMARY KEY(account,group_id)
+      )
+    ''');
+  }
+
+  String _collabScope(String kind, String account, String group) {
+    if (!collaborationUuid(account) || !collaborationUuid(group)) {
+      throw ArgumentError('Identidade inválida');
+    }
+    return 'collab-$kind:$account:$group';
+  }
+
+  Future<void> _ensureCollaborationKey() async {
+    final row = await customSelect('''
+      SELECT (EXISTS(SELECT 1 FROM collaboration_drafts) OR
+              EXISTS(SELECT 1 FROM collaboration_cache)) AS existing
+    ''').getSingle();
+    await collaborationCipher.ensureKey(
+      hasRecords: row.read<int>('existing') != 0,
+    );
+  }
+
+  Future<Uint8List> _sealCollab(
+    String scope,
+    Map<String, Object?> fields,
+  ) async {
+    final plain = Uint8List.fromList(utf8.encode(jsonEncode(fields)));
+    if (plain.isEmpty || plain.length > collaborationRecordLimit) {
+      throw StateError('Espaço compartilhado muito grande');
+    }
+    final encrypted = await collaborationCipher.seal(scope, plain);
+    if (encrypted.length != plain.length + collaborationCipherOverhead) {
+      throw StateError('Envelope inválido');
+    }
+    return encrypted;
+  }
+
+  Future<Map<String, dynamic>> _openCollab(
+    String scope,
+    Uint8List encrypted,
+  ) async {
+    final plain = await collaborationCipher.open(scope, encrypted);
+    if (plain.length + collaborationCipherOverhead != encrypted.length ||
+        plain.length > collaborationRecordLimit) {
+      throw StateError('Envelope inválido');
+    }
+    return Map<String, dynamic>.from(jsonDecode(utf8.decode(plain)) as Map);
+  }
+
+  Future<void> _migrateCollaborationV13() async {
+    await customStatement(
+      'ALTER TABLE collaboration_drafts RENAME TO collaboration_drafts_v13',
+    );
+    await _createCollaboration();
+    final rows = await customSelect(
+      'SELECT account,group_id FROM collaboration_drafts_v13',
+    ).get();
+    for (final identity in rows) {
+      final account = identity.read<String>('account'),
+          group = identity.read<String>('group_id');
+      final row = await customSelect(
+        'SELECT payload FROM collaboration_drafts_v13 WHERE account=? AND group_id=?',
+        variables: [Variable<String>(account), Variable<String>(group)],
+      ).getSingle();
+      final draft = SharedDraft.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(row.read<String>('payload')) as Map,
+        ),
+      );
+      if (!draft.valid ||
+          draft.groupId != group ||
+          !collaborationUuid(account)) {
+        throw const FormatException('Fila antiga inválida');
+      }
+      await saveSharedDraft(account, draft);
+    }
+    await customStatement('DROP TABLE collaboration_drafts_v13');
+  }
+
+  @override
+  Future<SharedDraft?> loadSharedDraft(String account, String group) async {
+    final scope = _collabScope('draft', account, group);
+    final row = await customSelect(
+      'SELECT payload,operation FROM collaboration_drafts WHERE account=? AND group_id=?',
+      variables: [Variable<String>(account), Variable<String>(group)],
+    ).getSingleOrNull();
+    if (row == null) return null;
+    final draft = SharedDraft.fromJson(
+      await _openCollab(scope, row.read<Uint8List>('payload')),
+    );
+    if (!draft.valid ||
+        draft.groupId != group ||
+        draft.operation != row.read<String>('operation')) {
+      throw const FormatException('Fila inválida');
+    }
+    return draft;
+  }
+
+  @override
+  Future<List<String>> listSharedDraftGroups(String account) async {
+    if (!collaborationUuid(account)) throw ArgumentError('Identidade inválida');
+    final rows = await customSelect(
+      'SELECT group_id FROM collaboration_drafts WHERE account=?',
+      variables: [Variable<String>(account)],
+    ).get();
+    return [for (final row in rows) row.read<String>('group_id')];
+  }
+
+  @override
+  Future<void> saveSharedDraft(String account, SharedDraft draft) async {
+    if (!collaborationUuid(account) || !draft.valid) {
+      throw ArgumentError('Fila inválida');
+    }
+    await transaction(() async {
+      final groups = await listSharedDraftGroups(account);
+      if (groups.length >= 50 && !groups.contains(draft.groupId)) {
+        throw StateError('Limite de filas');
+      }
+      await _ensureCollaborationKey();
+      // An unreadable pending operation must not be overwritten.
+      await loadSharedDraft(account, draft.groupId);
+      final payload = await _sealCollab(
+        _collabScope('draft', account, draft.groupId),
+        draft.toJson(),
+      );
+      await customStatement(
+        'INSERT INTO collaboration_drafts(account,group_id,operation,payload) VALUES(?,?,?,?) ON CONFLICT(account,group_id) DO UPDATE SET operation=excluded.operation,payload=excluded.payload',
+        [account, draft.groupId, draft.operation, payload],
+      );
+    });
+  }
+
+  @override
+  Future<void> clearSharedDraft(String account, String group) async {
+    _collabScope('draft', account, group);
+    await customStatement(
+      'DELETE FROM collaboration_drafts WHERE account=? AND group_id=?',
+      [account, group],
+    );
+  }
+
+  @override
+  Future<bool> replaceSharedDraftIfOperation(
+    String account,
+    String? expectedOperation,
+    SharedDraft draft,
+  ) async {
+    _collabScope('draft', account, draft.groupId);
+    if (expectedOperation != null && !collaborationUuid(expectedOperation)) {
+      throw ArgumentError('Operação inválida');
+    }
+    return transaction(() async {
+      final current = await loadSharedDraft(account, draft.groupId);
+      if (current?.operation != expectedOperation) return false;
+      await saveSharedDraft(account, draft);
+      return true;
+    });
+  }
+
+  @override
+  Future<bool> clearSharedDraftIfOperation(
+    String account,
+    String group,
+    String operation,
+  ) async {
+    _collabScope('draft', account, group);
+    if (!collaborationUuid(operation)) throw ArgumentError('Operação inválida');
+    return transaction(() async {
+      final current = await loadSharedDraft(account, group);
+      if (current == null || current.operation != operation) return false;
+      final changed = await customUpdate(
+        'DELETE FROM collaboration_drafts WHERE account=? AND group_id=? AND operation=?',
+        variables: [
+          Variable<String>(account),
+          Variable<String>(group),
+          Variable<String>(operation),
+        ],
+        updates: const {},
+      );
+      return changed == 1;
+    });
+  }
+
+  @override
+  Future<SharedCacheEntry?> loadSharedCache(
+    String account,
+    String group,
+  ) async {
+    final scope = _collabScope('cache', account, group);
+    final row = await customSelect(
+      'SELECT payload FROM collaboration_cache WHERE account=? AND group_id=?',
+      variables: [Variable<String>(account), Variable<String>(group)],
+    ).getSingleOrNull();
+    if (row == null) return null;
+    final entry = SharedCacheEntry.fromJson(
+      await _openCollab(scope, row.read<Uint8List>('payload')),
+    );
+    if (!entry.valid || entry.workspace.group.id != group) {
+      throw const FormatException('Cache inválido');
+    }
+    return entry;
+  }
+
+  @override
+  Future<List<String>> listSharedCacheGroups(String account) async {
+    if (!collaborationUuid(account)) throw ArgumentError('Identidade inválida');
+    final rows = await customSelect(
+      'SELECT group_id FROM collaboration_cache WHERE account=?',
+      variables: [Variable<String>(account)],
+    ).get();
+    return [for (final row in rows) row.read<String>('group_id')];
+  }
+
+  @override
+  Future<List<SharedCacheEntry>> listSharedCache(String account) async {
+    if (!collaborationUuid(account)) throw ArgumentError('Identidade inválida');
+    final rows = await customSelect(
+      'SELECT group_id FROM collaboration_cache WHERE account=?',
+      variables: [Variable<String>(account)],
+    ).get();
+    final entries = <SharedCacheEntry>[];
+    for (final row in rows) {
+      try {
+        final entry = await loadSharedCache(
+          account,
+          row.read<String>('group_id'),
+        );
+        if (entry != null) entries.add(entry);
+      } catch (_) {
+        // One damaged replica does not disable other verified workspaces.
+        // It remains inaccessible until a fresh authorized fetch replaces it.
+      }
+    }
+    return entries;
+  }
+
+  @override
+  Future<void> saveSharedCache(String account, SharedCacheEntry entry) async {
+    final group = entry.workspace.group.id;
+    final scope = _collabScope('cache', account, group);
+    if (!entry.valid) throw ArgumentError('Cache inválido');
+    await transaction(() async {
+      await _ensureCollaborationKey();
+      SharedCacheEntry? current;
+      try {
+        current = await loadSharedCache(account, group);
+      } catch (_) {
+        // Cache is a replaceable replica, not an outbox. A caller with a
+        // fresh verified server response may recover this individual row.
+      }
+      // Same-session older replies must never overwrite a newer verified snapshot.
+      if (current != null &&
+          current.sessionKey == entry.sessionKey &&
+          (entry.workspace.revision < current.workspace.revision ||
+              entry.verifiedAt.isBefore(current.verifiedAt))) {
+        return;
+      }
+      final count = await customSelect(
+        'SELECT count(*) AS n, sum(CASE WHEN group_id=? THEN 1 ELSE 0 END) AS same_group FROM collaboration_cache WHERE account=?',
+        variables: [Variable<String>(group), Variable<String>(account)],
+      ).getSingle();
+      if ((count.readNullable<int>('same_group') ?? 0) == 0 &&
+          count.read<int>('n') >= 80) {
+        throw StateError('Limite de espaços');
+      }
+      final payload = await _sealCollab(scope, entry.toJson());
+      await customStatement(
+        'INSERT INTO collaboration_cache(account,group_id,payload) VALUES(?,?,?) ON CONFLICT(account,group_id) DO UPDATE SET payload=excluded.payload',
+        [account, group, payload],
+      );
+    });
+  }
+
+  @override
+  Future<void> clearSharedCache(String account, {String? group}) async {
+    if (!collaborationUuid(account) ||
+        group != null && !collaborationUuid(group)) {
+      throw ArgumentError('Identidade inválida');
+    }
+    if (group == null) {
+      await customStatement('DELETE FROM collaboration_cache WHERE account=?', [
+        account,
+      ]);
+    } else {
+      await customStatement(
+        'DELETE FROM collaboration_cache WHERE account=? AND group_id=?',
+        [account, group],
+      );
+    }
+  }
+
+  Future<void> _createCollaborationLinks() => customStatement('''
+    CREATE TABLE IF NOT EXISTS collaboration_links (
+      account TEXT NOT NULL,
+      group_id TEXT NOT NULL,
+      trip_id INTEGER NOT NULL,
+      local_kind TEXT NOT NULL CHECK(local_kind IN ('activity','task','expense')),
+      local_id TEXT NOT NULL,
+      shared_id TEXT NOT NULL,
+      base_digest TEXT NOT NULL CHECK(length(base_digest)=64),
+      PRIMARY KEY(account,group_id,shared_id),
+      UNIQUE(trip_id,local_kind,local_id)
+    )
+  ''');
+
+  @override
+  Future<T> collaborationLinkTransaction<T>(Future<T> Function() operation) =>
+      transaction(operation);
+
+  SharedLinkBinding _readSharedLink(QueryRow row) {
+    final binding = SharedLinkBinding(
+      tripId: row.read<int>('trip_id'),
+      groupId: row.read<String>('group_id'),
+      localKind: SharedKind.values.byName(row.read<String>('local_kind')),
+      localId: row.read<String>('local_id'),
+      sharedId: row.read<String>('shared_id'),
+      baseDigest: row.read<String>('base_digest'),
+    );
+    if (!binding.valid) throw const FormatException('Vínculo inválido.');
+    return binding;
+  }
+
+  @override
+  Future<List<String>> listSharedLinkGroups(String account) async {
+    if (!collaborationUuid(account)) throw ArgumentError('Identidade inválida');
+    final rows = await customSelect(
+      'SELECT DISTINCT group_id FROM collaboration_links WHERE account=?',
+      variables: [Variable<String>(account)],
+    ).get();
+    return [for (final row in rows) row.read<String>('group_id')];
+  }
+
+  @override
+  Future<List<SharedLinkBinding>> listSharedLinks(
+    String account,
+    String group,
+  ) async {
+    if (!collaborationUuid(account) || !collaborationUuid(group)) {
+      throw ArgumentError('Identidade inválida');
+    }
+    final rows = await customSelect(
+      'SELECT * FROM collaboration_links WHERE account=? AND group_id=? ORDER BY shared_id',
+      variables: [Variable<String>(account), Variable<String>(group)],
+    ).get();
+    return rows.map(_readSharedLink).toList();
+  }
+
+  @override
+  Future<List<SharedLinkBinding>> listTripSharedLinks(int tripId) async {
+    if (tripId <= 0) throw ArgumentError('Viagem inválida');
+    final rows = await customSelect(
+      'SELECT * FROM collaboration_links WHERE trip_id=?',
+      variables: [Variable<int>(tripId)],
+    ).get();
+    return rows.map(_readSharedLink).toList();
+  }
+
+  @override
+  Future<void> saveSharedLink(String account, SharedLinkBinding binding) async {
+    if (!collaborationUuid(account) || !binding.valid) {
+      throw ArgumentError('Vínculo inválido');
+    }
+    await transaction(() async {
+      await _requirePackingTrip(binding.tripId);
+      final old = await listSharedLinks(account, binding.groupId);
+      if (old.any((b) => b.tripId != binding.tripId)) {
+        throw StateError('Este grupo já está vinculado a outra viagem.');
+      }
+      final matches = old.where((b) => b.sharedId == binding.sharedId).toList();
+      if (matches.isNotEmpty) {
+        final before = matches.single;
+        if (before.localKind != binding.localKind ||
+            before.localId != binding.localId) {
+          throw StateError('Identidade do vínculo mudou; desvincule antes.');
+        }
+      } else if (old.length >= 200) {
+        throw StateError('Limite de vínculos atingido.');
+      }
+      // Ensure the referenced record belongs to the given personal trip.
+      final table = switch (binding.localKind) {
+        SharedKind.activity => 'itinerary_activities',
+        SharedKind.task => 'packing_items',
+        SharedKind.expense => 'finance_entries',
+      };
+      final row = await customSelect(
+        'SELECT id FROM $table WHERE trip_id=? AND id=?',
+        variables: [
+          Variable<int>(binding.tripId),
+          if (binding.localKind == SharedKind.task)
+            Variable<String>(binding.localId)
+          else
+            Variable<int>(int.parse(binding.localId)),
+        ],
+      ).getSingleOrNull();
+      if (row == null) throw StateError('Registro pessoal não encontrado.');
+      await customStatement(
+        'INSERT INTO collaboration_links(account,group_id,trip_id,local_kind,local_id,shared_id,base_digest) '
+        'VALUES(?,?,?,?,?,?,?) ON CONFLICT(account,group_id,shared_id) DO UPDATE SET base_digest=excluded.base_digest',
+        [
+          account,
+          binding.groupId,
+          binding.tripId,
+          binding.localKind.name,
+          binding.localId,
+          binding.sharedId,
+          binding.baseDigest,
+        ],
+      );
+    });
+  }
+
+  @override
+  Future<void> deleteSharedLink(
+    String account,
+    String group,
+    String sharedId,
+  ) async {
+    if (!collaborationUuid(account) ||
+        !collaborationUuid(group) ||
+        !collaborationUuid(sharedId)) {
+      throw ArgumentError('Identidade inválida');
+    }
+    await customStatement(
+      'DELETE FROM collaboration_links WHERE account=? AND group_id=? AND shared_id=?',
+      [account, group, sharedId],
+    );
+  }
+
+  @override
+  Future<void> clearSharedLinks(String account, String group) async {
+    if (!collaborationUuid(account) || !collaborationUuid(group)) {
+      throw ArgumentError('Identidade inválida');
+    }
+    await customStatement(
+      'DELETE FROM collaboration_links WHERE account=? AND group_id=?',
+      [account, group],
+    );
   }
 }

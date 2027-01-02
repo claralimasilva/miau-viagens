@@ -20,6 +20,7 @@ permissions += '    <uses-permission android:name="android.permission.REQUEST_IN
 permissions += '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n'
 permissions += '    <uses-permission android:name="android.permission.CAMERA" />\n'
 permissions += '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+permissions += '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n'
 permissions += '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
 permissions += '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n'
 permissions += '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n'
@@ -31,6 +32,8 @@ permissions += '    <uses-feature android:name="android.hardware.camera" android
 assert text.count("<application") == 1
 text = text.replace("<application", permissions + "    <application", 1)
 provider = """
+        <service android:name=".CollaborationBackgroundJob"
+            android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".TravelReminder" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -98,6 +101,8 @@ class MainActivity : FlutterActivity() {
     private var vault: VaultBridge? = null
     private var places: PlacesBridge? = null
     private var travel: TravelBridge? = null
+    private var collaborationBackground: CollaborationBackgroundBridge? = null
+    private var collaborationCipher: CollaborationCipherBridge? = null
     private var diaryCipher: DiaryCipherBridge? = null
     private var callback: String? = null
     private var accountChannel: MethodChannel? = null
@@ -125,6 +130,8 @@ class MainActivity : FlutterActivity() {
         vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         places = PlacesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         travel = TravelBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        collaborationCipher = CollaborationCipherBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        collaborationBackground = CollaborationBackgroundBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         DiaryShare(this, flutterEngine.dartExecutor.binaryMessenger)
         diaryPdf = DiaryPdf(this, flutterEngine.dartExecutor.binaryMessenger)
         diaryCipher = DiaryCipherBridge(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -153,6 +160,8 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
     override fun onDestroy() {
+        collaborationBackground?.destroy()
+        collaborationCipher?.destroy()
         diaryCipher?.destroy()
         diaryPhotos?.destroy()
         diaryPdf?.destroy()
@@ -162,6 +171,7 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (collaborationBackground?.permissionResult(requestCode) == true) return
         if (travel?.permissionResult(requestCode) == true) return
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
@@ -192,8 +202,14 @@ for name in ("TravelBridge.java", "TravelReminder.java"):
     shutil.copy2(root / "android-overlay/travel" / name, java_dir / name)
 for name in ("DiaryShare.java", "DiaryEnvelope.java", "DiaryCipherBridge.java", "DiaryPhotoPicker.java", "DiaryPhotoPolicy.java", "DiaryPdf.java"):
     shutil.copy2(root / "android-overlay/diary" / name, java_dir / name)
+for name in ("CollaborationBackgroundBridge.java", "CollaborationBackgroundJob.java", "CollaborationCipherBridge.java", "CollaborationEnvelope.java"):
+    shutil.copy2(root / "android-overlay/collaboration" / name, java_dir / name)
+drawable_dir = main / "res/drawable"
+drawable_dir.mkdir(parents=True, exist_ok=True)
+shutil.copy2(root / "android-overlay/collaboration/ic_viagens_collab.xml", drawable_dir / "ic_viagens_collab.xml")
 test_dir = app / "src/test/java/br/com/miau/viagens"
 test_dir.mkdir(parents=True, exist_ok=True)
+shutil.copy2(root / "android-overlay/collaboration-tests/CollaborationEnvelopeTest.java", test_dir / "CollaborationEnvelopeTest.java")
 for name in ("DiaryEnvelopeTest.java", "DiaryPhotoPolicyTest.java"):
     shutil.copy2(root / "android-overlay/diary-tests" / name, test_dir / name)
 for test_name in ("VaultUrlImportTest.java", "VaultQrTest.java"):

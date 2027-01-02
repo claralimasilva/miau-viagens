@@ -257,6 +257,8 @@ void main() {
       try {
         final id = (await db.saveTrip(trip)).id!;
         await db.saveTravelData(id, 'zone', {'zone': 'Europe/Lisbon'});
+        await db.customStatement('DROP TABLE collaboration_cache');
+        await db.customStatement('DROP TABLE collaboration_drafts');
         await db.customStatement('DROP TABLE diary_drafts');
         await db.customStatement('DROP TABLE diary_photos');
         await db.customStatement('DROP TABLE diary_entries');
@@ -375,7 +377,13 @@ void main() {
         final id = (await db.saveTrip(trip)).id!;
         final a = entry(id, title: 'Memória antiga privada');
         final p = photo();
-        for (final table in ['diary_drafts', 'diary_photos', 'diary_entries']) {
+        for (final table in [
+          'collaboration_cache',
+          'collaboration_drafts',
+          'diary_drafts',
+          'diary_photos',
+          'diary_entries',
+        ]) {
           await db.customStatement('DROP TABLE $table');
         }
         await db.customStatement(

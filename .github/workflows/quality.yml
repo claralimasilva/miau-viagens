@@ -38,6 +38,31 @@ jobs:
           flutter pub get --enforce-lockfile
           cd android
           ./gradlew :app:compileDebugJavaWithJavac :app:testDebugUnitTest --no-daemon
+  collaboration-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test
+          POSTGRES_DB: collab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test collaboration authorization and revision contract in disposable database
+        env:
+          PGPASSWORD: local-test
+        run: |
+          psql -h localhost -U postgres -d collab_test -v ON_ERROR_STOP=1 -f backend/viagens-collaboration/test-bootstrap.sql -f backend/viagens-collaboration/install.sql -f backend/viagens-collaboration/test.sql
   cover-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -48,7 +73,7 @@ jobs:
       - name: Check private cover storage contract
         run: node --test backend/viagens-covers/*.test.mjs
   release:
-    needs: [flutter, cover-contract]
+    needs: [flutter, cover-contract, collaboration-contract]
     if: github.repository == 'claralimasilva/miau-viagens' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
