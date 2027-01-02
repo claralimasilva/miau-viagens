@@ -121,6 +121,7 @@ class MainActivity : FlutterActivity() {
         vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         places = PlacesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         travel = TravelBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        DiaryShare(this, flutterEngine.dartExecutor.binaryMessenger)
         captureCallback(intent)
         accountChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.miau.viagens/cover-account")
         accountChannel?.setMethodCallHandler { call, result ->
@@ -178,6 +179,7 @@ for name in ("PlacesBridge.java", "PlacesMapActivity.java", "PlacesLiveLocation.
     shutil.copy2(root / "android-overlay/places" / name, java_dir / name)
 for name in ("TravelBridge.java", "TravelReminder.java"):
     shutil.copy2(root / "android-overlay/travel" / name, java_dir / name)
+shutil.copy2(root / "android-overlay/diary/DiaryShare.java", java_dir / "DiaryShare.java")
 test_dir = app / "src/test/java/br/com/miau/viagens"
 test_dir.mkdir(parents=True, exist_ok=True)
 for test_name in ("VaultUrlImportTest.java", "VaultQrTest.java"):
