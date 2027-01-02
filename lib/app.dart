@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
+import 'automation.dart';
+import 'automation_page.dart';
 import 'miau_glyph.dart';
 import 'backup.dart';
 import 'backup_page.dart';
@@ -601,6 +603,20 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openStorage() async {
+    final Object store = widget.trips;
+    if (_editorOpen || store is! StorageInspectionStore || store is! PlaceStore) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => StoragePage(store: store as StorageInspectionStore, places: store as PlaceStore)),
+      );
+    } finally {
+      _editorOpen = false;
+      if (mounted) unawaited(_consumeTravelTap());
+    }
+  }
+
   Future<void> _openBackup() async {
     final Object store = widget.trips;
     if (store is! BackupStore || _editorOpen || _trips == null) return;
@@ -776,7 +792,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                             highlight: true,
                           )
                         else ...[
-                          const _Nana(size: 104),
+                          Center(child: ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.asset('assets/branding/miau-viagens-512.png', width: 104, height: 104, cacheWidth: 208, excludeFromSemantics: true))),
                           Text(
                             trips.isEmpty
                                 ? 'Nenhuma viagem cadastrada.'
@@ -856,6 +872,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                     palette: widget.palette,
                     saving: widget.saving,
                     onChange: widget.onChange,
+                    onStorage: widget.trips is StorageInspectionStore && widget.trips is PlaceStore ? _openStorage : null,
                     onBackup: widget.trips is BackupStore && trips != null
                         ? _openBackup
                         : null,
@@ -931,6 +948,7 @@ class _Empty extends StatelessWidget {
 class _Settings extends StatelessWidget {
   const _Settings({
     this.onBackup,
+    this.onStorage,
     this.onIntegrations,
     required this.preferences,
     required this.palette,
@@ -943,6 +961,7 @@ class _Settings extends StatelessWidget {
   final bool saving;
   final ValueChanged<Preferences> onChange;
   final VoidCallback? onBackup;
+  final VoidCallback? onStorage;
   final VoidCallback? onIntegrations;
 
   @override
@@ -1058,6 +1077,8 @@ class _Settings extends StatelessWidget {
             ),
           ],
         ),
+        if (onStorage != null)
+          ListTile(leading: const MiauGlyph('database'), title: const Text('Armazenamento'), subtitle: const Text('Uso do banco, fotos, mapas e cache'), trailing: const MiauGlyph('caret-right'), onTap: onStorage),
         if (onBackup != null)
           ListTile(
             leading: const MiauGlyph('database'),

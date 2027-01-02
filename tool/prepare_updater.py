@@ -176,6 +176,7 @@ class MainActivity : FlutterActivity() {
     }
     override fun onResume() {
         super.onResume()
+        automation?.onResume()
         travel?.resume()
     }
     override fun onStop() {

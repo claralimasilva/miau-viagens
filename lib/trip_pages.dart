@@ -5,6 +5,8 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'automation.dart';
+import 'automation_page.dart';
 import 'packing.dart';
 import 'miau_glyph.dart';
 import 'trips.dart';
@@ -642,6 +644,31 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
         false;
   }
 
+  Future<void> _fromCalendar() async {
+    if (_busy || _restoring || _draftFailed) return;
+    setState(() => _busy = true);
+    try {
+      final seed = await Navigator.of(context).push<CalendarTripSeed>(
+        MaterialPageRoute(builder: (_) => const CalendarTripPicker()),
+      );
+      if (!mounted || seed == null) return;
+      if (!await _confirm('Preencher viagem?',
+        'Substituir nome, destino e datas pelos dados deste evento. Confira o país e o tipo da viagem antes de salvar. A agenda não será alterada.',
+        'Preencher') || !mounted) return;
+      setState(() {
+        _title.text = seed.title;
+        _destination.text = seed.place.length <= 160 ? seed.place : '';
+        _country.clear();
+        _start.text = formatDate(seed.start);
+        _end.text = formatDate(seed.end);
+        _dirty = true;
+      });
+      _queueDraft();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _pick() async {
     if (_busy || _restoring || _draftFailed) return;
     setState(() {
@@ -897,6 +924,14 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
                     child: const Text('Escolher foto da capa'),
                   ),
                   const SizedBox(height: 16),
+                  if (!editing) ...[
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _fromCalendar,
+                      icon: const MiauGlyph('calendar-blank'),
+                      label: const Text('Escolher pela Google Agenda'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   _field(
                     _title,
                     'Nome da viagem',
@@ -910,6 +945,19 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
                     keyName: 'destination',
                     limit: 160,
                   ),
+                  CitySuggestions(controller: _destination, enabled: !_busy, onSelected: (match) {
+                    setState(() {
+                      _destination.text = match.name;
+                      final country = offlineCountry(match);
+                      if (country != null) {
+                        _country.text = country;
+                        _kind = normalizedSearch(country) == 'brasil' ? TripKind.national : TripKind.international;
+                      }
+                      if (_title.text.trim().isEmpty) _title.text = match.name;
+                      _dirty = true;
+                    });
+                    _queueDraft();
+                  }),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,

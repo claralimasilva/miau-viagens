@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 import 'package:drift/drift.dart';
 
 import 'backup.dart';
+import 'automation.dart';
 import 'calendar_sync.dart';
 import 'collaboration.dart';
 import 'collaboration_cache.dart';
@@ -83,7 +84,8 @@ class LocalDatabase extends GeneratedDatabase
         CollaborationCasStore,
         SharedLinkStore,
         BackupStore,
-        PassportStore {
+        PassportStore,
+        StorageInspectionStore {
   LocalDatabase(
     super.executor, {
     this.coverDirectory,
@@ -3215,5 +3217,24 @@ class LocalDatabase extends GeneratedDatabase
   @override
   Future<void> deletePassportVisit(String id) async {
     await customStatement('DELETE FROM passport_visits WHERE id=?', [id]);
+  }
+
+  @override
+  Future<Map<String,int>> storagePayloads() async {
+    final sums = await customSelect('''
+      SELECT
+        (SELECT coalesce(sum(length(photo)+length(thumbnail)),0) FROM diary_photos) AS photos,
+        (SELECT coalesce(sum(length(payload)),0) FROM diary_entries) AS diary,
+        (SELECT coalesce(sum(length(envelope)),0) FROM vault_attachments) AS attachments,
+        (SELECT coalesce(sum(length(envelope)),0) FROM vault_records) AS vault,
+        (SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM place_search_cache) AS search
+    ''').getSingle();
+    return {
+      'Fotos e miniaturas do diário': sums.read<int>('photos'),
+      'Relatos do diário': sums.read<int>('diary'),
+      'Anexos do cofre': sums.read<int>('attachments'),
+      'Registros do cofre': sums.read<int>('vault'),
+      'Cache de busca de lugares': sums.read<int>('search'),
+    };
   }
 }

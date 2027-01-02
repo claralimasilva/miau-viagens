@@ -34,7 +34,7 @@ final class AutomationBridge {
     private final MethodChannel channel;
     private MethodChannel.Result pending;
     private LocationListener listener;
-    private boolean permissionPending, lookupBusy, destroyed, storageBusy;
+    private boolean permissionPending, lookupBusy, destroyed, storageBusy, resumed, pendingStart;
     private int generation;
     private Map<String,Object> fallback;
     private final Runnable timeout=()->finish(fallback,"Localização indisponível. Tente novamente.");
@@ -71,17 +71,20 @@ final class AutomationBridge {
             catch(Exception e){finish(null,"Permissão indisponível.");}
             return;
         }
-        begin();
+        if(resumed)begin();else pendingStart=true;
     }
     boolean permissionResult(int request){
         if(request!=REQUEST)return false;
         permissionPending=false;
         if(pending!=null){
-            if(allowed())begin();else finish(null,"Localização não autorizada.");
+            if(allowed()){if(resumed)begin();else pendingStart=true;}
+            else finish(null,"Localização não autorizada.");
         }
         return true;
     }
     private void begin(){
+        pendingStart=false;
+        if(!resumed){finish(null,"Abra o aplicativo para consultar a localização.");return;}
         if(manager==null||!allowed()){finish(null,"Localização indisponível.");return;}
         listener=new LocationListener(){
             @Override public void onLocationChanged(Location value){accept(value);}
@@ -100,7 +103,7 @@ final class AutomationBridge {
         main.postDelayed(timeout,20000);
     }
     private void accept(Location value){
-        if(pending==null||listener==null||!allowed()||value==null||
+        if(!resumed||pending==null||listener==null||!allowed()||value==null||
            !PlacesBridge.valid(value.getLatitude(),value.getLongitude()))return;
         long age=SystemClock.elapsedRealtimeNanos()-value.getElapsedRealtimeNanos();
         if(age<0||age>30_000_000_000L||!value.hasAccuracy()||value.getAccuracy()>25000)return;
@@ -154,12 +157,13 @@ final class AutomationBridge {
     }
     private void finish(Map<String,Object> value,String error){
         main.removeCallbacks(timeout);stopListener();
-        MethodChannel.Result result=pending;pending=null;fallback=null;permissionPending=false;generation++;
+        MethodChannel.Result result=pending;pending=null;fallback=null;permissionPending=false;pendingStart=false;generation++;
         if(result==null)return;
         if(value!=null&&allowed())result.success(value);
         else result.error("location",error==null?"Localização indisponível.":error,null);
     }
-    void onStop(){if(pending!=null&&!permissionPending)finish(null,"Consulta interrompida ao sair do aplicativo.");}
+    void onResume(){resumed=true;if(pendingStart&&pending!=null)begin();}
+    void onStop(){resumed=false;if(pending!=null&&!permissionPending&&!pendingStart)finish(null,"Consulta interrompida ao sair do aplicativo.");}
     void destroy(){
         destroyed=true;finish(null,"Consulta encerrada.");
         channel.setMethodCallHandler(null);worker.shutdownNow();storageWorker.shutdownNow();
