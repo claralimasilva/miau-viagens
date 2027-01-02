@@ -105,6 +105,8 @@ class TripSummary extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TripCover(style: trip.coverStyle, image: trip.cover),
+            if (trip.coverUnavailable)
+              const Text('Capa indisponível. Os dados da viagem estão preservados.'),
             const SizedBox(height: 12),
             Text(trip.title, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
@@ -268,11 +270,22 @@ class _TripsPageState extends State<TripsPage> {
           normalizedSearch('${trip.title} ${trip.destination} ${trip.country}')
               .contains(query);
     }).toList();
-    return ListView(
+    return ListView.builder(
       key: const PageStorageKey('trips-list'),
       primary: false,
       padding: const EdgeInsets.all(20),
-      children: [
+      itemCount: visible.length + 1,
+      findChildIndexCallback: (key) {
+        if (key == const ValueKey('trip-list-header')) return 0;
+        final index = visible.indexWhere((trip) => ValueKey(trip.id) == key);
+        return index < 0 ? null : index + 1;
+      },
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            key: const ValueKey('trip-list-header'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
         FilledButton(
           key: const ValueKey('new-trip'),
           onPressed: widget.onAdd,
@@ -315,8 +328,17 @@ class _TripsPageState extends State<TripsPage> {
           ),
           const SizedBox(height: 12),
           if (visible.isEmpty) const Text('Nenhuma viagem neste filtro.'),
-          for (final trip in visible) ...[
-            TripSummary(
+
+            ],
+          ],
+        ),
+      );
+    }
+    final trip = visible[index - 1];
+    return Padding(
+      key: ValueKey(trip.id),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TripSummary(
               key: ValueKey(trip.id),
               trip: trip,
               today: widget.today,
@@ -346,11 +368,9 @@ class _TripsPageState extends State<TripsPage> {
                   ? null
                   : () => widget.onShareTrip!(trip),
             ),
-            const SizedBox(height: 12),
-          ],
-        ],
-      ],
     );
+  },
+);
   }
 }
 
@@ -400,6 +420,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
   late TripStatus _status = widget.trip?.status ?? TripStatus.wished;
   late CoverStyle _style = widget.trip?.coverStyle ?? CoverStyle.lavender;
   late Uint8List? _cover = widget.trip?.cover;
+  late bool _coverUnavailable = widget.trip?.coverUnavailable ?? false;
   bool _busy = false;
   bool _dirty = false;
   bool _allowPop = false;
@@ -437,6 +458,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
         _status = TripStatus.values.byName(m['status']!);
         _style = CoverStyle.values.byName(m['style']!);
         _cover = draft.cover;
+        _coverUnavailable = m['coverUnavailable'] == 'true' && _cover == null;
         _dirty = true;
       }
     } catch (_) {
@@ -462,6 +484,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
       'kind': _kind.name,
       'status': _status.name,
       'style': _style.name,
+      'coverUnavailable': _coverUnavailable.toString(),
     },
     cover: _cover,
   );
@@ -574,6 +597,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
       }
       setState(() {
         _cover = bytes;
+        _coverUnavailable = false;
         _dirty = true;
       });
       _queueDraft();
@@ -614,6 +638,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
       companions: normalizeCompanions(_companions.text),
       coverStyle: _style,
       cover: _cover,
+      coverUnavailable: _coverUnavailable,
     );
     final error = trip.validate();
     if (error != null) {
@@ -644,7 +669,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
     _confirming = true;
     final confirm = await _confirm(
       'Excluir viagem?',
-      'A viagem, capa, roteiro, finanças, documentos, bagagem, diário e fotos serão removidos. Os lugares salvos permanecem em Explorar.',
+      'A viagem, capa, roteiro, finanças, documentos, bagagem, diário, fotos e carimbos serão removidos. Os lugares salvos e espaços compartilhados independentes serão mantidos.',
       'Excluir',
     );
     _confirming = false;
@@ -748,6 +773,10 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TripCover(style: _style, image: _cover, height: 140),
+                  if (_coverUnavailable)
+                    const Text(
+                      'A foto da capa está indisponível. Você pode editar a viagem sem perder a referência ou escolher outra foto/cor para substituí-la.',
+                    ),
                   CloudCoverActions(
                     cover: _cover,
                     disabled: _busy,
@@ -755,6 +784,7 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
                       if (!mounted || _busy) return;
                       setState(() {
                         _cover = value;
+                        _coverUnavailable = false;
                         _dirty = true;
                       });
                       _queueDraft();
@@ -769,13 +799,14 @@ class _TripEditorState extends State<TripEditor> with WidgetsBindingObserver {
                       for (final style in CoverStyle.values)
                         ChoiceChip(
                           label: Text(style.label),
-                          selected: _style == style && _cover == null,
+                          selected: _style == style && _cover == null && !_coverUnavailable,
                           onSelected: _busy
                               ? null
                               : (_) {
                                   setState(() {
                                     _style = style;
                                     _cover = null;
+                                    _coverUnavailable = false;
                                     _dirty = true;
                                   });
                                   _queueDraft();
