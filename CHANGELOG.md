@@ -1,4 +1,7 @@
 # Histórico
+## 0.13.1 — Refinamento UI/UX (proposto)
+- Central individual, cartões compactos, ajustes agrupados, galeria e redução de controles repetidos.
+
 ## 0.13.0 — Batch 13 (candidato)
 - Falha de capa isolada por viagem, preservação da referência e reparo explícito.
 - Lista de viagens construída sob demanda, atualização de widget sem perder invalidações, tela de recuperação rolável.

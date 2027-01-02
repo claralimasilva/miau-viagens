@@ -68,6 +68,8 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
+    await tester.tap(find.text('Aparência'));
+    await tester.pumpAndSettle();
     final night = find.text('Noturno');
     await tester.ensureVisible(night);
     await tester.pumpAndSettle();
@@ -112,6 +114,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Aparência'), findsOneWidget);
     expect(store.value.tab, 4);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('cartão abre central de leitura e edição preserva a viagem', (tester) async {
+    final store = FakeStore();
+    store.value = const Preferences(welcomed: true);
+    store.trips.add(const Trip(id: 1, title: 'Férias', destination: 'Lisboa', country: 'Portugal', kind: TripKind.international, status: TripStatus.planning, start: '2099-06-01', end: '2099-06-10'));
+    await tester.pumpWidget(ViagensApp(store: store, initial: store.value, trips: store));
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('trip-open-1'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.text('Minha viagem'), findsOneWidget);
+    expect(find.text('Férias'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byTooltip('Editar viagem'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsWidgets);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Minha viagem'), findsOneWidget);
+    expect(store.trips.single.title, 'Férias');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Próxima aventura'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

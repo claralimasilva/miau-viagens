@@ -36,3 +36,6 @@ O = obrigatório no batch indicado; C = condicional ao gatilho indicado (não si
 
 ## Gates e estado
 Cada item requer teste ou evidência identificada no PR, dependência técnica/autorização e pendência física explícita. Os critérios não constituem implementação. Nesta entrega Batch 13 em revisão; ver docs/batch-13.md e docs/central-miau-handoff.md. Backup S3 permanece desligado. Não mesclar/publicar sem Clara.
+
+## Refinamento UI/UX
+Ver [matriz de mudanças e validação](ui-ux-refinement.md). Aguardando CI e QA físico; sem alteração de esquema ou produção.
