@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'diary.dart';
 import 'diary_drafts.dart';
 import 'diary_bridge.dart';
@@ -244,9 +246,7 @@ class _DiaryPageState extends State<DiaryPage> {
                     ? 'Remover favorito'
                     : 'Favoritar memória',
                 onPressed: _busy ? null : () => _favorite(entry),
-                icon: Icon(
-                  entry.favorite ? Icons.favorite : Icons.favorite_border,
-                ),
+                icon: MiauGlyph(entry.favorite ? 'heart-fill' : 'heart'),
               ),
             ],
           ),
@@ -311,7 +311,7 @@ class _DiaryPageState extends State<DiaryPage> {
               TextField(
                 decoration: const InputDecoration(
                   labelText: 'Buscar no diário',
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: MiauGlyph('magnifying-glass'),
                 ),
                 onChanged: (value) => setState(() {
                   _query = value;
@@ -783,6 +783,9 @@ class _DiaryEditorState extends State<_DiaryEditor>
       enabled: !_busy,
       maxLength: max,
       maxLines: lines,
+      keyboardType: lines > 1 ? TextInputType.multiline : TextInputType.text,
+      textInputAction: lines > 1 ? TextInputAction.newline : TextInputAction.next,
+      textCapitalization: TextCapitalization.sentences,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => _changed(),
     ),
@@ -880,9 +883,7 @@ class _DiaryEditorState extends State<_DiaryEditor>
                               setState(() => _rating = i);
                               _changed();
                             },
-                      icon: Icon(
-                        i <= (_rating ?? 0) ? Icons.star : Icons.star_border,
-                      ),
+                      icon: MiauGlyph(i <= (_rating ?? 0) ? 'star-fill' : 'star'),
                     ),
                 ],
               ),

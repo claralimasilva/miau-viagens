@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'backup.dart';
 import 'backup_cloud.dart';
 import 'calendar_sync_page.dart';
@@ -365,7 +367,7 @@ class _BackupPageState extends State<BackupPage> {
         leading: IconButton(
           tooltip: 'Voltar',
           onPressed: _busy ? null : () => Navigator.of(context).pop(_changed),
-          icon: const Icon(Icons.arrow_back),
+          icon: const MiauGlyph('arrow-left'),
         ),
       ),
       body: SafeArea(

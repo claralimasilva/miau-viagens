@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+
+import 'miau_glyph.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:crypto/crypto.dart';
 
@@ -754,7 +756,7 @@ class _ReservationsPageState extends State<ReservationsPage>
   Widget _locked() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Icon(Icons.lock_outline, size: 48),
+      const MiauGlyph('lock', size: 48),
       const SizedBox(height: 12),
       Text('Cofre protegido', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
@@ -1127,7 +1129,7 @@ class _ReservationsPageState extends State<ReservationsPage>
               IconButton(
                 tooltip: 'Bloquear cofre',
                 onPressed: () => _lock(),
-                icon: const Icon(Icons.lock_outline),
+                icon: const MiauGlyph('lock'),
               ),
           ],
         ),
@@ -1275,7 +1277,8 @@ class _ReservationEditorState extends State<_ReservationEditor> {
       enabled: !widget.busy,
       maxLength: limit,
       maxLines: multiline ? 4 : 1,
-      keyboardType: date ? TextInputType.datetime : TextInputType.text,
+      keyboardType: date ? TextInputType.datetime : multiline ? TextInputType.multiline : TextInputType.text,
+      textInputAction: multiline ? TextInputAction.newline : TextInputAction.next,
       enableSuggestions: false,
       autocorrect: false,
       decoration: InputDecoration(

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'itinerary.dart';
 import 'calendar_sync.dart';
 import 'linked_reminders.dart';
@@ -394,7 +396,7 @@ class _ItineraryPageState extends State<ItineraryPage>
                               child: SizedBox(
                                 width: 48,
                                 height: 48,
-                                child: Icon(Icons.drag_handle),
+                                child: MiauGlyph('dots-six-vertical'),
                               ),
                             ),
                           ),
@@ -641,7 +643,8 @@ class _ActivityEditorState extends State<ActivityEditor> {
       onChanged: (_) => setState(() => _dirty = true),
       maxLength: limit,
       maxLines: multiline ? 4 : 1,
-      keyboardType: numeric ? TextInputType.number : TextInputType.text,
+      keyboardType: multiline ? TextInputType.multiline : numeric ? TextInputType.number : TextInputType.text,
+      textInputAction: multiline ? TextInputAction.newline : TextInputAction.next,
       decoration: InputDecoration(labelText: label, hintText: hint),
     ),
   );

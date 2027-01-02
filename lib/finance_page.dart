@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'finance.dart';
 import 'finance_fx.dart';
 import 'finance_import_page.dart';
@@ -1040,7 +1042,7 @@ class _FinanceEditorState extends State<FinanceEditor> {
                         });
                       }
                     },
-              icon: const Icon(Icons.delete_outline),
+              icon: const MiauGlyph('trash'),
             ),
           ),
         ),
@@ -1145,6 +1147,7 @@ class _FinanceEditorState extends State<FinanceEditor> {
         keyboardType: numeric
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
+        textInputAction: TextInputAction.next,
         decoration: InputDecoration(labelText: label, hintText: hint),
       ),
     );

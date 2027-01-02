@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'itinerary.dart';
 import 'offline_cities.dart';
 import 'place_bridge.dart';
@@ -471,7 +473,7 @@ class _PlacesPageState extends State<PlacesPage> {
           TextField(
             decoration: const InputDecoration(
               labelText: 'Filtrar lugares salvos',
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: MiauGlyph('magnifying-glass'),
             ),
             onChanged: (value) => setState(() => _query = value),
           ),
@@ -899,6 +901,7 @@ class _PlaceEditorState extends State<_PlaceEditor> {
       keyboardType: numeric
           ? const TextInputType.numberWithOptions(decimal: true, signed: true)
           : TextInputType.text,
+      textInputAction: TextInputAction.next,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => setState(() => _dirty = true),
     ),

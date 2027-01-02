@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'miau_glyph.dart';
+
 import 'packing.dart';
 import 'packing_drafts.dart';
 import 'trips.dart';
@@ -325,7 +327,7 @@ class _PackingPageState extends State<PackingPage> {
                   onPressed: _busy || item.packed == 0
                       ? null
                       : () => _change(item, item.packed - 1),
-                  icon: const Icon(Icons.remove_circle_outline),
+                  icon: const MiauGlyph('minus-circle'),
                 ),
                 Text('${item.packed}/${item.quantity}'),
                 IconButton(
@@ -333,7 +335,7 @@ class _PackingPageState extends State<PackingPage> {
                   onPressed: _busy || done
                       ? null
                       : () => _change(item, item.packed + 1),
-                  icon: const Icon(Icons.add_circle_outline),
+                  icon: const MiauGlyph('plus-circle'),
                 ),
                 TextButton(
                   onPressed: _busy ? null : () => _edit(item),
@@ -785,6 +787,7 @@ class _PackingEditorState extends State<_PackingEditor>
       enabled: !_busy,
       maxLength: limit,
       keyboardType: number ? TextInputType.number : TextInputType.text,
+      textInputAction: TextInputAction.next,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => setState(draftChanged),
     ),

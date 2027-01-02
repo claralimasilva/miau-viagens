@@ -1062,14 +1062,14 @@ class _Settings extends StatelessWidget {
           ListTile(
             leading: const MiauGlyph('database'),
             title: const Text('Backup e restauração'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const MiauGlyph('caret-right'),
             onTap: onBackup,
           ),
         if (onIntegrations != null)
           ListTile(
             leading: const MiauGlyph('plugs'),
             title: const Text('Integrações'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const MiauGlyph('caret-right'),
             onTap: onIntegrations,
           ),
         ExpansionTile(
