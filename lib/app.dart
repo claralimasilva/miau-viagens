@@ -6,6 +6,8 @@ import 'package:miau_sdk/miau_sdk.dart';
 
 import 'app_update.dart';
 import 'cover_cloud_ui.dart';
+import 'diary.dart';
+import 'diary_page.dart';
 import 'finance.dart';
 import 'finance_page.dart';
 import 'itinerary.dart';
@@ -501,6 +503,22 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openDiary(Trip trip) async {
+    final Object store = widget.trips;
+    if (store is! DiaryStore || _editorOpen || trip.id == null) return;
+    _editorOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => DiaryPage(trip: trip, store: store),
+        ),
+      );
+    } finally {
+      _editorOpen = false;
+      unawaited(_consumeTravelTap());
+    }
+  }
+
   Widget _loadState() {
     if (_loadError) {
       return _Page(
@@ -578,6 +596,9 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                             onTravel: widget.trips is TravelModeStore
                                 ? () => _openTravel(next)
                                 : null,
+                            onDiary: widget.trips is DiaryStore
+                                ? () => _openDiary(next)
+                                : null,
                             packingProgress: _packingSummaryId == next.id
                                 ? _packingSummary
                                 : null,
@@ -630,6 +651,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                       onTravel: widget.trips is TravelModeStore
                           ? _openTravel
                           : null,
+                      onDiary: widget.trips is DiaryStore ? _openDiary : null,
                     ),
                   if (widget.trips is PlaceStore)
                     PlacesPage(
@@ -648,16 +670,25 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
                         ),
                       ],
                     ),
-                  const _Page(
-                    key: PageStorageKey('diary'),
-                    children: [
-                      _Empty(
-                        title: 'Nenhuma memória registrada',
-                        description:
-                            'O diário será disponibilizado no Batch 9.',
-                      ),
-                    ],
-                  ),
+                  if (trips == null)
+                    _loadState()
+                  else if (widget.trips is DiaryStore)
+                    DiaryIndex(
+                      key: const PageStorageKey('diary'),
+                      trips: trips,
+                      open: _openDiary,
+                    )
+                  else
+                    const _Page(
+                      key: PageStorageKey('diary'),
+                      children: [
+                        _Empty(
+                          title: 'Diário indisponível',
+                          description:
+                              'Este armazenamento não oferece o diário.',
+                        ),
+                      ],
+                    ),
                   _Settings(
                     preferences: preferences,
                     palette: widget.palette,

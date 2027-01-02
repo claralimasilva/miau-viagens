@@ -370,6 +370,9 @@ void main() {
     // This fixture starts with the current onCreate and then reconstructs
     // v6. The later v8–v10 tables did not exist in a genuine v6 database.
     for (final table in [
+      'diary_drafts',
+      'diary_photos',
+      'diary_entries',
       'linked_reminders',
       'travel_data',
       'activity_pins',

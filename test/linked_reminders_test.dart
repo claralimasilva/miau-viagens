@@ -414,6 +414,9 @@ void main() {
       final id = (await db.saveTrip(trip)).id!;
       await db.saveTravelData(id, 'zone', {'zone': 'UTC'});
       final a = await db.saveActivity(activity(id));
+      await db.customStatement('DROP TABLE diary_drafts');
+      await db.customStatement('DROP TABLE diary_photos');
+      await db.customStatement('DROP TABLE diary_entries');
       await db.customStatement('DROP TABLE linked_reminders');
       await db.customStatement('PRAGMA user_version=9');
       await db.close();

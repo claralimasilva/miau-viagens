@@ -92,10 +92,13 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var covers: CoverPicker? = null
+    private var diaryPhotos: DiaryPhotoPicker? = null
+    private var diaryPdf: DiaryPdf? = null
     private var statements: StatementPicker? = null
     private var vault: VaultBridge? = null
     private var places: PlacesBridge? = null
     private var travel: TravelBridge? = null
+    private var diaryCipher: DiaryCipherBridge? = null
     private var callback: String? = null
     private var accountChannel: MethodChannel? = null
     private fun captureCallback(intent: Intent?) {
@@ -117,10 +120,14 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ApkUpdater(this, flutterEngine.dartExecutor.binaryMessenger)
         covers = CoverPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        diaryPhotos = DiaryPhotoPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         statements = StatementPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         vault = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         places = PlacesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         travel = TravelBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        DiaryShare(this, flutterEngine.dartExecutor.binaryMessenger)
+        diaryPdf = DiaryPdf(this, flutterEngine.dartExecutor.binaryMessenger)
+        diaryCipher = DiaryCipherBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         captureCallback(intent)
         accountChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.com.miau.viagens/cover-account")
         accountChannel?.setMethodCallHandler { call, result ->
@@ -146,6 +153,9 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
     override fun onDestroy() {
+        diaryCipher?.destroy()
+        diaryPhotos?.destroy()
+        diaryPdf?.destroy()
         travel?.destroy()
         places?.destroy()
         vault?.destroy()
@@ -158,6 +168,8 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (vault?.onActivityResult(requestCode, resultCode, data) == true) return
         if (statements?.onActivityResult(requestCode, resultCode, data) == true) return
+        if (diaryPhotos?.onActivityResult(requestCode, resultCode, data) == true) return
+        if (diaryPdf?.onActivityResult(requestCode, resultCode, data) == true) return
         if (covers?.onActivityResult(requestCode, resultCode, data) != true) {
             super.onActivityResult(requestCode, resultCode, data)
         }
@@ -178,8 +190,12 @@ for name in ("PlacesBridge.java", "PlacesMapActivity.java", "PlacesLiveLocation.
     shutil.copy2(root / "android-overlay/places" / name, java_dir / name)
 for name in ("TravelBridge.java", "TravelReminder.java"):
     shutil.copy2(root / "android-overlay/travel" / name, java_dir / name)
+for name in ("DiaryShare.java", "DiaryEnvelope.java", "DiaryCipherBridge.java", "DiaryPhotoPicker.java", "DiaryPhotoPolicy.java", "DiaryPdf.java"):
+    shutil.copy2(root / "android-overlay/diary" / name, java_dir / name)
 test_dir = app / "src/test/java/br/com/miau/viagens"
 test_dir.mkdir(parents=True, exist_ok=True)
+for name in ("DiaryEnvelopeTest.java", "DiaryPhotoPolicyTest.java"):
+    shutil.copy2(root / "android-overlay/diary-tests" / name, test_dir / name)
 for test_name in ("VaultUrlImportTest.java", "VaultQrTest.java"):
     shutil.copy2(root / "android-overlay/vault-tests" / test_name, test_dir / test_name)
 for test_name in ("OfflineMapBudgetTest.java", "PlacesRouteDataTest.java"):
